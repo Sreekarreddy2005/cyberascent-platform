@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tile, ranges_bar, empty %}
+{% block title %}Overview{% endblock %}
+{% block heading %}Overview{% endblock %}
+{% block question %}Are more people finding the site and enquiring?{% endblock %}
+{% block content %}
+{{ ranges_bar(ranges, range, '/overview') }}
+{% if data.state == 'empty' %}
+  {{ empty('No analytics captured yet', 'The first baseline fills this page. An admin can start it from Jobs → Refresh baseline.') }}
+{% else %}
+<script type="application/json" id="overview-data">{{ data|tojson_safe }}</script>
+{% if data.prev_partial %}
+<div class="note partial"><strong>Partial comparison.</strong> Analytics data starts {{ data.first_data|dmy }}, so part of the previous period has no data and its totals are lower than real.</div>
+{% endif %}
+<section class="tiles">{% for t in data.tiles %}{{ tile(t) }}{% endfor %}</section>
+
+<section class="card">
+  <div class="chead">
+    <div><h2>Visits {{ "per week" if data.series.grain == "week" else "per day" }}</h2><p class="sub">{{ data.window[0]|dmy }} – {{ data.window[1]|dmy }}, against the {{ ranges[range]|lower|replace('last ','previous ') }}</p></div>
+    <button class="ghost" data-table-toggle="chart-sessions">Table view</button>
+  </div>
+  <div class="chart" id="chart-sessions" data-chart="line" data-src="overview-data" data-path="series" data-label-current="This period" data-label-previous="Previous period" data-unit="sessions"></div>
+</section>
+
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>Where visits come from</h2><p class="sub">Sessions by channel, change against the previous period</p></div></div>
+    <div class="chart" data-chart="hbar" data-src="overview-data" data-path="channels" data-unit="sessions"></div>
+    <p class="foot">“Direct” includes visits GA4 cannot attribute: typed URLs, some apps and WhatsApp links. Campaign tags (Wave 3) will split these out.</p>
+  </section>
+  <section class="card">
+    <div class="chead"><div><h2>Where we lose people</h2><p class="sub">From visit to submitted enquiry, this period</p></div></div>
+    <div class="chart" data-chart="funnel" data-src="overview-data" data-path="funnel"></div>
+    <p class="foot">Rates need at least 5 records. Stages after “submitted” (contacted, enrolled) arrive with lead tracking in Wave 3 and 5.</p>
+  </section>
+</div>
+
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>Most visited pages</h2><p class="sub">Last 90 days</p></div></div>
+    <table class="rank">
+      <thead><tr><th>#</th><th>Page</th><th class="n">Sessions</th><th class="n">Users</th></tr></thead>
+      <tbody>{% for p in data.pages %}<tr><td class="r">{{ loop.index }}</td><td class="path" title="{{ p.path }}">{{ p.path }}</td><td class="n">{{ p.sessions|metric }}</td><td class="n">{{ p.users|metric }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  {% if gap.state == 'live' %}
+  <section class="card">
+    <div class="chead"><div><h2>Is tracking complete?</h2><p class="sub">The six events in the agreed tracking plan, last 90 days</p></div></div>
+    <ul class="checks">
+      {% for e in gap.events %}
+      <li class="{{ 'ok' if e.status == 'receiving' else 'bad' }}">
+        <span class="sym" aria-hidden="true">{{ '✓' if e.status == 'receiving' else '!' }}</span>
+        <span><code>{{ e.event }}</code> <span class="muted">{{ e.meaning }}</span></span>
+        <span class="n">{% if e.status == 'receiving' %}{{ e.received_90d|metric }}{% else %}<span class="tag bad">Missing</span>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="foot">Key events set in GA4: {{ gap.key_events|join(', ') if gap.key_events else 'none readable' }}. None recorded a conversion in this period. The missing events are added by the tracking snippet (approved; goes live with the website deploy).</p>
+  </section>
+  {% endif %}
+</div>
+<p class="source">Source: Google Analytics 4, property 535352480 (www.cyberascent.com). Updated {{ data.captured_at|isodt }}. Figures are GA4’s own counts.</p>
+{% endif %}
+{% endblock %}

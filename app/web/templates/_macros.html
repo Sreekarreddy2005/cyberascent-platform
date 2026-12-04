@@ -1,0 +1,30 @@
+{% macro tile(t) -%}
+<div class="tile">
+  <div class="tlabel">{{ t.label }}</div>
+  <div class="tvalue">{{ t.value|metric(t.format) }}</div>
+  {% if t.delta is none %}
+    <div class="tdelta flat">{% if t.prev in (none, 0) %}No comparison yet{% else %}No change{% endif %}</div>
+  {% else %}
+    {% set good = (t.delta < 0) if t.lower_is_better else (t.delta > 0) %}
+    <div class="tdelta {{ 'up' if good else 'down' }}">
+      <span aria-hidden="true">{{ '↑' if t.delta > 0 else '↓' }}</span>
+      {{ 'Up' if t.delta > 0 else 'Down' }} {{ (t.delta|abs * 100)|round|int }}%
+      <span class="from">from {{ t.prev|metric(t.format) }}</span>
+    </div>
+  {% endif %}
+  {% if t.note %}<div class="tnote">{{ t.note }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro ranges_bar(ranges, current, path) -%}
+<div class="filters" role="group" aria-label="Date range">
+  <span class="flabel">Date range</span>
+  {% for k, label in ranges.items() %}
+  <a class="pill {{ 'on' if k == current }}" href="{{ path }}?range={{ k }}" data-keepframe>{% if k == current %}<span class="check" aria-hidden="true">✓</span>{% endif %}{{ label }}</a>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro empty(title, text) -%}
+<div class="empty"><div class="etitle">{{ title }}</div><p>{{ text }}</p></div>
+{%- endmacro %}

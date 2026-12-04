@@ -1,0 +1,50 @@
+# Local and staging stack: database, web portal, background worker.
+name: ca-platform
+
+x-app: &app
+  build: .
+  env_file: [{ path: .env, required: false }]
+  environment:
+    CA_DATABASE_URL: postgresql+psycopg://ca:ca@db:5432/ca_platform
+    CA_OLLAMA_URL: http://host.docker.internal:11434
+  volumes:
+    - ./secrets:/srv/secrets:ro
+  depends_on:
+    db: { condition: service_healthy }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ca
+      POSTGRES_PASSWORD: ca
+      POSTGRES_DB: ca_platform
+      TZ: Asia/Kolkata
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ca -d ca_platform"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  web:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.jobs.worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:

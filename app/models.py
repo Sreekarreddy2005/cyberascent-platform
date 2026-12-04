@@ -1,0 +1,248 @@
+"""All tables. Changes go through an Alembic migration (migrations/versions)."""
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text,
+    UniqueConstraint, func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+ROLES = ("admin", "marketing_owner", "sales", "executive", "delivery_support")
+
+
+def now_col():
+    return mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+# --- Identity -------------------------------------------------------------------------------------------
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(32))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    totp_secret: Mapped[str | None] = mapped_column(String(64))
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)  # blocks code reuse
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    access_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # delivery support
+    created_at: Mapped[datetime] = now_col()
+    __table_args__ = (CheckConstraint(f"role IN {ROLES}", name="ck_users_role"),)
+
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    mfa_passed: Mapped[bool] = mapped_column(Boolean, default=False)
+    csrf_token: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = now_col()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ip: Mapped[str | None] = mapped_column(String(64))
+    user: Mapped[User] = relationship()
+
+
+class AuditLog(Base):
+    """Append-only. A database trigger rejects UPDATE and DELETE."""
+    __tablename__ = "audit_log"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    at: Mapped[datetime] = now_col()
+    actor_type: Mapped[str] = mapped_column(String(16))  # user | system | agent
+    actor_id: Mapped[int | None] = mapped_column(Integer)
+    actor_label: Mapped[str] = mapped_column(String(160))
+    action: Mapped[str] = mapped_column(String(64))
+    entity_type: Mapped[str | None] = mapped_column(String(32))
+    entity_id: Mapped[str | None] = mapped_column(String(64))
+    detail: Mapped[dict] = mapped_column(JSONB, default=dict)
+    ip: Mapped[str | None] = mapped_column(String(64))
+    __table_args__ = (Index("ix_audit_entity", "entity_type", "entity_id"), Index("ix_audit_at", "at"))
+
+
+# --- Content and approval -------------------------------------------------------------------------------
+
+class ContentItem(Base):
+    __tablename__ = "content_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    external_ref: Mapped[str] = mapped_column(String(64), unique=True)
+    module: Mapped[str] = mapped_column(String(32))  # blog | social | seo | whatsapp
+    kind: Mapped[str] = mapped_column(String(32))  # blog_post | social_post | ...
+    channel: Mapped[str] = mapped_column(String(32))  # blog | linkedin | instagram | facebook | reddit | ...
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    current_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("content_versions.id", use_alter=True, name="fk_item_current_version"))
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rationale: Mapped[str | None] = mapped_column(Text)  # "Why the agent proposed it"
+    is_sample: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = now_col()
+    updated_at: Mapped[datetime] = now_col()
+    current_version: Mapped["ContentVersion | None"] = relationship(foreign_keys=[current_version_id])
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','approved','rejected','published','withdrawn')",
+                        name="ck_items_status"),
+        Index("ix_items_status", "status"),
+    )
+
+
+class ContentVersion(Base):
+    """Immutable. Every edit creates a new version; approval binds to one version's hash."""
+    __tablename__ = "content_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("content_items.id", ondelete="CASCADE"))
+    version_no: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text)
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    checks: Mapped[list] = mapped_column(JSONB, default=list)
+    checks_passed: Mapped[bool] = mapped_column(Boolean)
+    created_by: Mapped[str] = mapped_column(String(160))
+    created_at: Mapped[datetime] = now_col()
+    __table_args__ = (UniqueConstraint("item_id", "version_no"),)
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("content_items.id", ondelete="CASCADE"))
+    version_id: Mapped[int] = mapped_column(ForeignKey("content_versions.id"))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    decision: Mapped[str] = mapped_column(String(16))  # approved | rejected
+    reason: Mapped[str | None] = mapped_column(String(64))
+    note: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime] = now_col()
+    __table_args__ = (CheckConstraint("decision IN ('approved','rejected')", name="ck_approval_decision"),)
+
+
+# --- Jobs -----------------------------------------------------------------------------------------------
+
+class Job(Base):
+    __tablename__ = "jobs"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(64))
+    business_key: Mapped[str] = mapped_column(String(200), unique=True)
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=5)
+    run_after: Mapped[datetime] = now_col()
+    lease_owner: Mapped[str | None] = mapped_column(String(64))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    errors: Mapped[list] = mapped_column(JSONB, default=list)
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = now_col()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint("status IN ('queued','running','succeeded','dead')", name="ck_jobs_status"),
+        Index("ix_jobs_due", "status", "run_after"),
+    )
+
+
+# --- Model gateway --------------------------------------------------------------------------------------
+
+class ModelUsage(Base):
+    __tablename__ = "model_usage"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    at: Mapped[datetime] = now_col()
+    module: Mapped[str] = mapped_column(String(32))
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(80))
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost_inr: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=0)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    error: Mapped[str | None] = mapped_column(Text)
+    __table_args__ = (Index("ix_usage_module_at", "module", "at"),)
+
+
+class SpendCap(Base):
+    __tablename__ = "spend_caps"
+    module: Mapped[str] = mapped_column(String(32), primary_key=True)  # "_total" = all modules
+    monthly_cap_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    alert_at_pct: Mapped[int] = mapped_column(Integer, default=80)
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = now_col()
+    kind: Mapped[str] = mapped_column(String(32))
+    dedupe_key: Mapped[str] = mapped_column(String(160), unique=True)
+    message: Mapped[str] = mapped_column(Text)
+    acknowledged_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# --- Knowledge base -------------------------------------------------------------------------------------
+
+class Course(Base):
+    __tablename__ = "kb_courses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str | None] = mapped_column(String(120))
+    duration: Mapped[str | None] = mapped_column(String(80))
+    mode: Mapped[str | None] = mapped_column(String(80))
+    audience: Mapped[str | None] = mapped_column(Text)
+    outcomes: Mapped[str | None] = mapped_column(Text)
+    prerequisites: Mapped[str | None] = mapped_column(Text)
+    certification: Mapped[str | None] = mapped_column(Text)
+    page_url: Mapped[str | None] = mapped_column(String(300))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    source: Mapped[str] = mapped_column(String(200))
+    loaded_at: Mapped[datetime] = now_col()
+
+
+class Claim(Base):
+    __tablename__ = "kb_claims"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # approved | banned
+    text: Mapped[str] = mapped_column(Text)
+    pattern: Mapped[str | None] = mapped_column(Text)  # optional regex for banned claims
+    note: Mapped[str | None] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    source: Mapped[str] = mapped_column(String(200))
+    loaded_at: Mapped[datetime] = now_col()
+    __table_args__ = (CheckConstraint("kind IN ('approved','banned')", name="ck_claims_kind"),)
+
+
+class BrandSetting(Base):
+    __tablename__ = "kb_brand"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSONB)
+    source: Mapped[str] = mapped_column(String(200))
+    loaded_at: Mapped[datetime] = now_col()
+
+
+# --- Analytics baseline ---------------------------------------------------------------------------------
+
+class Snapshot(Base):
+    __tablename__ = "baseline_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(16))  # gsc | ga4
+    captured_at: Mapped[datetime] = now_col()
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    is_baseline: Mapped[bool] = mapped_column(Boolean, default=False)
+    summary: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class MetricRow(Base):
+    __tablename__ = "metric_rows"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("baseline_snapshots.id", ondelete="CASCADE"))
+    grain: Mapped[str] = mapped_column(String(24))  # day | query | page | device | country | channel | event
+    key: Mapped[str] = mapped_column(Text)
+    day: Mapped[date | None] = mapped_column(Date)
+    values: Mapped[dict] = mapped_column(JSONB)
+    __table_args__ = (Index("ix_metric_snapshot_grain", "snapshot_id", "grain"),)

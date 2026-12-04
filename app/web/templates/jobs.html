@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Jobs{% endblock %}
+{% block heading %}Jobs{% endblock %}
+{% block question %}Is background work running, and did anything fail?{% endblock %}
+{% block headside %}{% if can('jobs.replay') %}<form method="post" action="/jobs/baseline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Refresh baseline</button></form>{% endif %}{% endblock %}
+{% block content %}
+<section class="tiles">
+  <div class="tile"><div class="tlabel">Waiting</div><div class="tvalue">{{ stats.queued }}</div><div class="tnote">{% if stats.oldest_due %}Oldest due {{ stats.oldest_due|ist }}{% else %}Nothing overdue{% endif %}</div></div>
+  <div class="tile"><div class="tlabel">Running</div><div class="tvalue">{{ stats.running }}</div><div class="tnote">Each holds a lease; a crashed worker’s jobs are requeued</div></div>
+  <div class="tile"><div class="tlabel">Done in 24 hours</div><div class="tvalue">{{ stats.done_24h }}</div></div>
+  <div class="tile {{ 'alarm' if stats.dead }}"><div class="tlabel">Failed (dead letter)</div><div class="tvalue">{{ stats.dead }}</div><div class="tnote">{{ stats.dead_24h }} in the last 24 hours</div></div>
+</section>
+{% if dead %}
+<section class="card">
+  <div class="chead"><div><h2>Failed jobs</h2><p class="sub">Stopped after their last attempt. Fix the cause, then replay.</p></div></div>
+  <table class="rank"><thead><tr><th>#</th><th>Job</th><th>Last error</th><th>Attempts</th><th></th></tr></thead>
+  <tbody>{% for j in dead %}<tr><td class="r">{{ j.id }}</td><td><code>{{ j.kind }}</code><br><span class="muted">{{ j.business_key }}</span></td><td class="err-cell">{{ (j.errors[-1].message if j.errors else '')[:240] }}</td><td class="n">{{ j.attempts }}/{{ j.max_attempts }}</td>
+  <td>{% if can('jobs.replay') %}<form method="post" action="/jobs/{{ j.id }}/replay"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Replay</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endif %}
+<section class="card">
+  <div class="chead"><div><h2>Recent jobs</h2></div></div>
+  <table class="rank"><thead><tr><th>#</th><th>Job</th><th>Status</th><th class="n">Attempts</th><th>Created</th><th>Result</th></tr></thead>
+  <tbody>{% for j in recent %}<tr><td class="r">{{ j.id }}</td><td><code>{{ j.kind }}</code><br><span class="muted">{{ j.business_key }}</span></td><td><span class="status st-{{ j.status }}">{{ j.status }}</span></td><td class="n">{{ j.attempts }}</td><td>{{ j.created_at|ist }}</td><td class="muted small">{{ (j.result|tojson_safe)[:140] if j.result else '' }}</td></tr>{% else %}<tr><td colspan="6" class="muted">No jobs yet.</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

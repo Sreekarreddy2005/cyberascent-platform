@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Knowledge base{% endblock %}
+{% block heading %}Knowledge base{% endblock %}
+{% block question %}What are the agents allowed to say, and about which courses?{% endblock %}
+{% block content %}
+{% set manage = can('knowledge.manage') %}
+<section class="tiles three">
+  <div class="tile"><div class="tlabel">Active courses</div><div class="tvalue">{{ courses|selectattr('active')|list|length }}</div><div class="tnote">{{ 'Loaded from ' ~ courses[0].source if courses else 'Waiting for the client’s course list' }}</div></div>
+  <div class="tile"><div class="tlabel">Approved claims</div><div class="tvalue">{{ claims|selectattr('kind','equalto','approved')|list|length }}</div><div class="tnote">Phrases the agents may use</div></div>
+  <div class="tile"><div class="tlabel">Banned claims</div><div class="tvalue">{{ claims|selectattr('kind','equalto','banned')|list|length }}</div><div class="tnote">Blocked before an approver sees them</div></div>
+</section>
+
+{% if manage %}
+<section class="card">
+  <div class="chead"><div><h2>Load the client’s files</h2><p class="sub">Save each Excel sheet as “CSV UTF-8”. A new file replaces the previous one; pending content is re-checked automatically. Rows that contain a price are refused.</p></div></div>
+  <div class="uploads">
+  {% for kind, label in [('courses','Course list'),('claims','Allowed and banned claims'),('brand','Brand settings')] %}
+    <form method="post" action="/knowledge/{{ kind }}" enctype="multipart/form-data" class="upload">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="minihead">{{ label }}</div>
+      <input type="file" name="file" accept=".csv,text/csv" required>
+      <div class="row"><button class="btn">Load</button><a href="/knowledge/template/{{ kind }}.csv">Download template</a></div>
+    </form>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="chead"><div><h2>Courses</h2><p class="sub">The only course facts any agent may state</p></div></div>
+  {% if courses %}
+  <table class="rank"><thead><tr><th>Course</th><th>Category</th><th>Duration</th><th>Mode</th><th>Who it’s for</th><th>Status</th></tr></thead>
+  <tbody>{% for c in courses %}<tr><td><strong>{{ c.name }}</strong>{% if c.outcomes %}<br><span class="muted">{{ c.outcomes }}</span>{% endif %}</td><td>{{ c.category or '—' }}</td><td>{{ c.duration or '—' }}</td><td>{{ c.mode or '—' }}</td><td>{{ c.audience or '—' }}</td><td>{% if c.active %}<span class="tag ok">Active</span>{% else %}<span class="tag">Inactive</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% else %}{{ empty('No courses loaded', 'Content cannot pass its checks until the course list is in. Due from the client 5 Dec.') }}{% endif %}
+</section>
+
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>Claims</h2><p class="sub">Approved phrases and banned claims</p></div></div>
+    {% if claims %}
+    <ul class="claims">{% for c in claims %}<li class="{{ c.kind }}"><span class="tag {{ 'ok' if c.kind == 'approved' else 'bad' }}">{{ c.kind|capitalize }}</span> {{ c.text }}{% if c.note %} <span class="muted">· {{ c.note }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}{{ empty('No claims loaded', 'Until the banned-claims list is in, every item shows a failed check, so nothing can be approved by mistake.') }}{% endif %}
+  </section>
+  <section class="card">
+    <div class="chead"><div><h2>Brand</h2><p class="sub">Tone, colours and fonts used by the agents</p></div></div>
+    {% if brand %}<dl class="kv">{% for b in brand %}<dt>{{ b.key|replace('_',' ') }}</dt><dd>{{ b.value.value }}</dd>{% endfor %}</dl>
+    {% else %}{{ empty('No brand settings loaded', 'Logo files, colours, fonts and tone of voice arrive with the brand kit.') }}{% endif %}
+  </section>
+</div>
+{% endblock %}

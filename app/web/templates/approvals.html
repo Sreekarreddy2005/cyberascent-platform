@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Approvals{% endblock %}
+{% block heading %}Approvals{% endblock %}
+{% block question %}What is waiting for a decision, and is it safe to publish?{% endblock %}
+{% block content %}
+{% set decide = can('approvals.decide') %}
+<div class="filters">
+  {% for s, label in [('pending','Waiting'),('approved','Approved'),('rejected','Rejected'),('published','Published'),('all','All')] %}
+  <a class="pill {{ 'on' if status == s }}" href="/approvals?status={{ s }}">{% if status == s %}<span class="check" aria-hidden="true">✓</span>{% endif %}{{ label }}{% if s != 'all' %} <span class="cnt">{{ status_counts.get(s, 0) }}</span>{% endif %}</a>
+  {% endfor %}
+  <span class="sep"></span>
+  <span class="flabel">Channel</span>
+  <a class="pill {{ 'on' if not channel }}" href="/approvals?status={{ status }}">All</a>
+  {% for ch, n in counts.items() %}
+  <a class="pill {{ 'on' if channel == ch }}" href="/approvals?status={{ status }}&channel={{ ch }}">{{ CHANNEL_LABELS.get(ch, ch) }} <span class="cnt">{{ n }}</span></a>
+  {% endfor %}
+</div>
+
+{% if not decide %}<div class="note">Only the marketing owner can approve or reject. You can see the queue.</div>{% endif %}
+
+{% if decide and passing|length > 1 and status == 'pending' %}
+<form method="post" action="/approvals/batch" class="batchbar">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for it in passing %}<input type="hidden" name="pairs" value="{{ it.id }}:{{ it.current_version.id }}">{% endfor %}
+  <span><strong>{{ passing|length }}</strong> items pass every check.</span>
+  <button class="btn primary" data-confirm="Approve all {{ passing|length }} items that pass every check?">Approve all {{ passing|length }}</button>
+  <span class="muted">Items that fail a check are never batch-approved.</span>
+</form>
+{% endif %}
+
+{% if not items %}
+<div class="empty"><div class="etitle">Nothing here</div><p>{% if status == 'pending' %}No items are waiting. New drafts from the agents appear here first.{% else %}No items with this status.{% endif %}</p></div>
+{% endif %}
+
+<div class="queue">
+{% for it in items %}
+{% set v = it.current_version %}
+{% set failed = v.checks|selectattr('ok', 'false')|list %}
+<article class="acard {{ 'fails' if failed and it.status == 'pending' }}" id="item-{{ it.id }}">
+  <header>
+    <span class="chan chan-{{ it.channel }}">{{ CHANNEL_LABELS.get(it.channel, it.channel) }}</span>
+    <span class="muted">{% if it.scheduled_for %}scheduled {{ it.scheduled_for|ist }}{% else %}not scheduled{% endif %} · version {{ v.version_no }}</span>
+    {% if it.is_sample %}<span class="tag">Sample</span>{% endif %}
+    <span class="status st-{{ it.status }}">{{ it.status|capitalize }}</span>
+  </header>
+  <h3>{{ v.title }}</h3>
+  <div class="body">{{ v.body }}</div>
+  {% if v.meta.get('meta_title') %}<div class="seo"><span class="muted">Search result preview</span><div class="serp-t">{{ v.meta.meta_title }}</div><div class="serp-u">www.cyberascent.com › blog</div><div class="serp-d">{{ v.meta.get('meta_description','') }}</div></div>{% endif %}
+
+  {% if failed and it.status == 'pending' %}
+  <div class="needs"><strong>Needs your review.</strong> {{ failed|length }} rule{{ 's' if failed|length > 1 }} failed. Press Edit, fix the text, then save to check again.</div>
+  {% endif %}
+
+  <div class="cols">
+    <div>
+      <div class="minihead">Rules checked</div>
+      <ul class="checks small">{% for c in v.checks %}
+        <li class="{{ 'ok' if c.ok else 'bad' }}"><span class="sym" aria-hidden="true">{{ '✓' if c.ok else '!' }}</span><span>{{ c.rule }}<br><span class="muted">{{ c.note }}</span></span></li>
+      {% endfor %}</ul>
+    </div>
+    <div>
+      <div class="minihead">Why the agent proposed it</div>
+      <p class="why">{{ it.rationale or '—' }}</p>
+      <div class="minihead">History</div>
+      <ul class="hist">{% for at, who, action, detail in history[it.id] %}<li><span class="muted">{{ at|ist }}</span> {{ action|replace('_',' ')|replace('.',': ') }} <span class="muted">· {{ who.split(' <')[0] }}</span></li>{% endfor %}</ul>
+    </div>
+  </div>
+
+  {% if decide %}
+  <footer class="actions">
+    {% if it.status == 'pending' %}
+      <form method="post" action="/approvals/{{ it.id }}/approve"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
+        <button class="btn primary" {{ 'disabled title="Fix the failed rule first"'|safe if failed }}>Approve</button></form>
+      <details class="pop"><summary class="btn">Edit</summary>
+        <form method="post" action="/approvals/{{ it.id }}/edit" class="stack editform"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <label>Title<input name="title" value="{{ v.title }}" maxlength="300" required></label>
+          <label>Text<textarea name="body" rows="6" required>{{ v.body }}</textarea></label>
+          <div class="row"><button class="btn primary">Save and check again</button><span class="muted">Saving creates version {{ v.version_no + 1 }}.</span></div>
+        </form></details>
+      <details class="pop"><summary class="btn">Reject</summary>
+        <form method="post" action="/approvals/{{ it.id }}/reject" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
+          <fieldset><legend>Why reject?</legend>
+          {% for code, label in reasons.items() %}<label class="radio"><input type="radio" name="reason" value="{{ code }}" required> {{ label }}</label>{% endfor %}</fieldset>
+          <label>Note for the agent <span class="muted">(optional)</span><textarea name="note" rows="2"></textarea></label>
+          <button class="btn danger">Reject</button>
+        </form></details>
+    {% elif it.status in ('approved', 'rejected') %}
+      <form method="post" action="/approvals/{{ it.id }}/reopen"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Reopen</button></form>
+      <span class="muted">{{ 'Queued for publishing at its scheduled time.' if it.status == 'approved' else 'The reason was recorded for the agent.' }}</span>
+    {% endif %}
+  </footer>
+  {% endif %}
+</article>
+{% endfor %}
+</div>
+{% endblock %}

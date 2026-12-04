@@ -1,0 +1,35 @@
+[project]
+name = "cyberascent-platform"
+version = "0.1.0"
+description = "CyberAscent AI marketing platform: approval portal, job engine, model gateway, knowledge base, analytics"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "jinja2",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.1",
+    "alembic",
+    "pydantic-settings",
+    "argon2-cffi",
+    "pyotp",
+    "segno",
+    "python-multipart",
+    "httpx",
+    "google-auth",
+    "google-api-python-client",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"

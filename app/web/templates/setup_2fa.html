@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Set up two-step sign-in{% endblock %}
+{% block solo %}
+<div class="authcard wide">
+  <h1>Set up two-step sign-in</h1>
+  <p>Every account uses a code from an authenticator app (Google Authenticator, Microsoft Authenticator or similar).</p>
+  <ol class="steps">
+    <li>Open the app and add an account by scanning this code.</li>
+  </ol>
+  <img class="qr" src="{{ qr }}" alt="QR code for your authenticator app">
+  <p class="fine">Can’t scan? Enter this key: <code class="key">{{ secret }}</code></p>
+  <ol class="steps" start="2"><li>Type the 6-digit code the app shows.</li></ol>
+  {% if error %}<p class="err" role="alert">That code didn’t match. Check the time on your phone and try the newest code.</p>{% endif %}
+  <form method="post" action="/setup-2fa" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus></label>
+    <button class="btn primary">Turn on and continue</button>
+  </form>
+</div>
+{% endblock %}

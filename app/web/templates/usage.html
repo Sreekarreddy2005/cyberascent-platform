@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}AI usage & spend{% endblock %}
+{% block heading %}AI usage & spend{% endblock %}
+{% block question %}What are the AI models costing, and are we inside the caps?{% endblock %}
+{% block content %}
+<script type="application/json" id="usage-data">{{ {'modules': per_module, 'daily': daily}|tojson_safe }}</script>
+<div class="note">Provider: <strong>{{ provider }}</strong> · model <code>{{ model }}</code>. {% if provider == 'ollama' %}Local open-weight model: free, nothing leaves this machine. Caps still apply once a paid provider is set.{% endif %}</div>
+{% set unack = alerts|selectattr('acknowledged_at','none')|list %}
+{% if unack %}
+<section class="card alarm">
+  <div class="chead"><div><h2>Alerts</h2></div></div>
+  <ul class="alerts">{% for a in unack %}<li><span class="sym" aria-hidden="true">!</span><span>{{ a.message }}<br><span class="muted">{{ a.at|ist }}</span></span>
+    <form method="post" action="/alerts/{{ a.id }}/ack"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Acknowledge</button></form></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="card">
+  <div class="chead"><div><h2>This month against the caps</h2><p class="sub">Spend in ₹ per module. The bar fills toward the cap; the tick marks the alert threshold.</p></div></div>
+  <div class="caps">
+  {% for m in per_module %}
+    <div class="caprow {{ 'total' if m.module == '_total' }}">
+      <div class="capname">{{ 'All modules' if m.module == '_total' else m.module|capitalize }}<span class="muted">{{ m.calls }} calls</span></div>
+      <div class="capbar" data-spent="{{ m.spent }}" data-cap="{{ m.cap if m.cap is not none else '' }}" data-alert="{{ m.alert_pct or '' }}"><span class="fill"></span><span class="tick"></span></div>
+      <div class="capval">₹{{ '%.2f'|format(m.spent) }} <span class="muted">{% if m.cap is not none %}of ₹{{ '%.0f'|format(m.cap) }}{% else %}no cap{% endif %}</span></div>
+    </div>
+  {% endfor %}
+  </div>
+  {% if can('usage.manage') %}
+  <form method="post" action="/usage/caps" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Module <select name="module">{% for m in MODULES %}<option value="{{ m }}">{{ 'All modules' if m == '_total' else m }}</option>{% endfor %}</select></label>
+    <label>Monthly cap (₹) <input name="cap" inputmode="decimal" required size="8"></label>
+    <label>Alert at % <input name="alert_pct" type="number" min="1" max="100" value="80"></label>
+    <button class="btn">Save cap</button>
+  </form>
+  {% endif %}
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Model calls per day</h2><p class="sub">Last 30 days, by module</p></div></div>
+  <div class="chart" data-chart="stack" data-src="usage-data" data-path="daily"></div>
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Latest calls</h2></div></div>
+  <table class="rank"><thead><tr><th>When</th><th>Module</th><th>Model</th><th class="n">Tokens in/out</th><th class="n">ms</th><th class="n">₹</th><th>Result</th></tr></thead>
+  <tbody>{% for u in recent %}<tr><td>{{ u.at|ist }}</td><td>{{ u.module }}</td><td><code>{{ u.model }}</code></td><td class="n">{{ u.tokens_in }} / {{ u.tokens_out }}</td><td class="n">{{ u.latency_ms }}</td><td class="n">{{ '%.4f'|format(u.cost_inr) }}</td><td>{% if u.ok %}<span class="tag ok">ok</span>{% else %}<span class="tag bad" title="{{ u.error }}">failed</span>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">No model calls yet.</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

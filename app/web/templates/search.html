@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tile, ranges_bar, empty %}
+{% block title %}Search visibility{% endblock %}
+{% block heading %}Search visibility{% endblock %}
+{% block question %}Are we becoming easier to find on Google?{% endblock %}
+{% block content %}
+{{ ranges_bar(ranges, range, '/search') }}
+{% if data.state == 'empty' %}
+  <div class="note partial"><strong>One source unavailable.</strong> The platform cannot read the cyberascent.com Search Console property yet. Add <code>ca-platform-reader@cyberascent-platform.iam.gserviceaccount.com</code> as a Restricted user on the <em>main</em> property (not ai-ba.cyberascent.com), then refresh the baseline from Jobs.</div>
+  {{ empty('No Search Console data yet', 'Clicks, impressions, rankings and top queries appear here after the first capture.') }}
+{% else %}
+<script type="application/json" id="search-data">{{ data|tojson_safe }}</script>
+<section class="tiles">{% for t in data.tiles %}{{ tile(t) }}{% endfor %}</section>
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>Clicks from Google {{ "per week" if data.clicks.grain == "week" else "per day" }}</h2><p class="sub">This period against the previous one</p></div>
+      <button class="ghost" data-table-toggle="chart-clicks">Table view</button></div>
+    <div class="chart" id="chart-clicks" data-chart="line" data-src="search-data" data-path="clicks" data-label-current="This period" data-label-previous="Previous period" data-unit="clicks"></div>
+  </section>
+  <section class="card">
+    <div class="chead"><div><h2>Impressions {{ "per week" if data.impressions.grain == "week" else "per day" }}</h2><p class="sub">How often the site appeared in results</p></div>
+      <button class="ghost" data-table-toggle="chart-impr">Table view</button></div>
+    <div class="chart" id="chart-impr" data-chart="line" data-src="search-data" data-path="impressions" data-label-current="This period" data-label-previous="Previous period" data-unit="impressions"></div>
+  </section>
+</div>
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>Where our queries rank</h2><p class="sub">Queries by average position, last 90 days</p></div></div>
+    <div class="chart" data-chart="columns" data-src="search-data" data-path="positions" data-unit="queries"></div>
+    <p class="foot">Positions 1–3 get most clicks. Queries at 4–20 are the quickest wins for the blog agent.</p>
+  </section>
+  <section class="card">
+    <div class="chead"><div><h2>Top pages from search</h2><p class="sub">Last 90 days</p></div></div>
+    <table class="rank sortable">
+      <thead><tr><th>Page</th><th class="n">Clicks</th><th class="n">Impr.</th><th class="n">Position</th></tr></thead>
+      <tbody>{% for p in data.pages[:10] %}<tr><td class="path" title="{{ p.key }}">{{ p.key|replace('https://www.cyberascent.com','') or '/' }}</td><td class="n">{{ p.clicks|metric }}</td><td class="n">{{ p.impressions|metric }}</td><td class="n">{{ '%.1f'|format(p.position) }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+</div>
+<section class="card">
+  <div class="chead"><div><h2>Top search queries</h2><p class="sub">{{ data.query_window_note }}. Select a heading to rank by it.</p></div></div>
+  <table class="rank sortable">
+    <thead><tr><th>Query</th><th class="n">Clicks</th><th class="n">Impressions</th><th class="n">CTR</th><th class="n">Position</th><th class="n">Change</th></tr></thead>
+    <tbody>{% for q in data.queries %}<tr>
+      <td>{{ q.key }}</td><td class="n">{{ q.clicks|metric }}</td><td class="n">{{ q.impressions|metric }}</td>
+      <td class="n">{{ (q.ctr * 100)|round(1) }}%</td><td class="n">{{ '%.1f'|format(q.position) }}</td>
+      <td class="n" data-sort="{{ (q.prev_position - q.position) if q.prev_position else 0 }}">{% if q.prev_position %}{% set d = q.prev_position - q.position %}{% if d|abs < 0.5 %}<span class="muted">—</span>{% elif d > 0 %}<span class="up">↑ {{ '%.1f'|format(d) }}</span>{% else %}<span class="down">↓ {{ '%.1f'|format(-d) }}</span>{% endif %}{% else %}<span class="muted">new</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+<p class="source">Source: Google Search Console ({{ data.site }}). Updated {{ data.captured_at|isodt }}. Search data settles after about three days.</p>
+{% endif %}
+{% endblock %}

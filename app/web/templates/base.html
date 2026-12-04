@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ page_title|default('Portal') }}{% endblock %} · CyberAscent</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/charts.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+{% if user %}
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span class="mark">CA</span><span>CyberAscent<small>Marketing portal</small></span></div>
+    <nav>
+      {% for key, label in nav %}
+      <a href="/{{ key }}" class="{{ 'on' if active == key }}">{{ label }}
+        {% if badges and badges.get(key) %}<span class="badge">{{ badges[key] }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <div class="me">
+      <div class="who">{{ user.name }}<small>{{ ROLE_LABELS[user.role] }}</small></div>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="link">Sign out</button></form>
+    </div>
+    {% if env != 'production' %}<div class="envtag">{{ env }} environment</div>{% endif %}
+  </aside>
+  <main class="main">
+    {% set f = get_flash(request) %}
+    {% if f %}<div class="flash {{ f.k }}" role="status">{{ f.m }}</div>{% endif %}
+    <header class="pagehead">
+      <div>
+        <h1>{% block heading %}{% endblock %}</h1>
+        <p class="question">{% block question %}{% endblock %}</p>
+      </div>
+      <div class="headside">{% block headside %}{% endblock %}</div>
+    </header>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% else %}
+<main class="solo">{% block solo %}{% endblock %}</main>
+{% endif %}
+</body>
+</html>
