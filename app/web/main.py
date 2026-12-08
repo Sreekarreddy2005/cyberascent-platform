@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app import analytics, approvals, audit, gateway
@@ -456,7 +456,9 @@ TEMPLATES = {"courses": COURSE_COLUMNS, "claims": CLAIM_COLUMNS, "brand": BRAND_
 @app.get("/knowledge", response_class=HTMLResponse)
 def knowledge(request: Request, ctx: Ctx = Depends(require("knowledge.view"))):
     return render(ctx, request, "knowledge.html", "knowledge",
-                  courses=ctx.db.scalars(select(Course).order_by(Course.name)).all(),
+                  courses=ctx.db.scalars(select(Course).order_by(
+                      case((Course.review_status == "REVIEW", 0), (Course.review_status == "HOLD", 1), else_=2),
+                      Course.name)).all(),
                   claims=ctx.db.scalars(select(Claim).order_by(Claim.kind, Claim.text)).all(),
                   brand=ctx.db.scalars(select(BrandSetting).order_by(BrandSetting.key)).all())
 
@@ -466,12 +468,13 @@ def knowledge_template(kind: str, ctx: Ctx = Depends(require("knowledge.view")))
     if kind not in TEMPLATES:
         raise Forbidden()
     examples = {
-        "courses": "SAP FICO,SAP,60 hours,Live online,Commerce graduates and accountants,"
-                   "\"General ledger, AP/AR, asset accounting\",Basic accounting,Prepares for SAP C_TS4FI,"
-                   "https://www.cyberascent.com/,yes",
+        "courses": "98,SAP FICO,ERP,REVIEW,Not recorded,Online – live instructor-led,Not explicitly recorded,"
+                   "\"General ledger • Accounts receivable • Asset accounting\",,CyberAscent completion certificate,"
+                   "No vendor exam claim established,https://www.cyberascent.com/course/sap-fico,Curriculum topics,"
+                   "outcomes_excerpt;duration_missing,Duration missing,yes",
         "claims": "approved,Placement assistance provided,,\nbanned,100% placement guarantee,"
                   "100\\s*%\\s*(job|placement),Never promise outcomes",
-        "brand": "tone,\"Professional, encouraging, no slang\"\nprimary_colour,#C8102E",
+        "brand": "tone_of_voice,\"Professional, confident, friendly\"\ncolour_primary,#060268",
     }
     return PlainTextResponse(",".join(TEMPLATES[kind]) + "\n" + examples[kind] + "\n", media_type="text/csv",
                              headers={"Content-Disposition": f'attachment; filename="{kind}-template.csv"'})

@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text,
-    UniqueConstraint, func,
+    UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -198,9 +198,26 @@ class Course(Base):
     prerequisites: Mapped[str | None] = mapped_column(Text)
     certification: Mapped[str | None] = mapped_column(Text)
     page_url: Mapped[str | None] = mapped_column(String(300))
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)  # listed in the catalogue (not INACTIVE)
     source: Mapped[str] = mapped_column(String(200))
     loaded_at: Mapped[datetime] = now_col()
+    # Client course master: the client's own course ID and its REVIEW / HOLD / INACTIVE flag.
+    # Only REVIEW courses may be written about; HOLD and INACTIVE never.
+    source_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    review_status: Mapped[str] = mapped_column(String(16), default="REVIEW", server_default="REVIEW")
+    # Internal only (missing facts, legacy, guarantee in site copy). Never used as promotional copy.
+    review_notes: Mapped[str | None] = mapped_column(Text)
+    vendor_exam_note: Mapped[str | None] = mapped_column(Text)
+    extraction_basis: Mapped[str | None] = mapped_column(String(80))
+    # Data-quality flags, e.g. "outcomes_excerpt", "recovered_from_site_db", "duplicate_syllabus".
+    flags: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    __table_args__ = (CheckConstraint("review_status IN ('REVIEW','HOLD','INACTIVE')",
+                                      name="ck_courses_review_status"),)
+
+    @property
+    def usable(self) -> bool:
+        """May an agent write about this course?"""
+        return self.review_status == "REVIEW"
 
 
 class Claim(Base):

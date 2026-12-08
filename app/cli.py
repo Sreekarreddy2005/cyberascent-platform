@@ -1,6 +1,7 @@
 """Operator commands:  uv run python -m app.cli <command>   (or: docker compose exec web python -m app.cli …)
 
   create-user EMAIL NAME ROLE        prompts for the password; 2FA is set up at first sign-in
+  set-password EMAIL                 prompts for a new password; signs the user out everywhere
   reset-2fa EMAIL                    user enrols a new authenticator at next sign-in
   baseline [gsc|ga4|all]             queue a baseline capture (the worker runs it)
   run-jobs                           run due jobs now in this process (no worker needed)
@@ -22,7 +23,7 @@ from app.config import get_settings
 from app.db import session_scope
 from app.jobs import queue
 from app.models import ROLES, SpendCap, User
-from app.security import hash_password, utcnow
+from app.security import end_all_sessions, hash_password, utcnow
 
 
 def create_user(email, name, role):
@@ -42,6 +43,24 @@ def create_user(email, name, role):
         audit.record(db, "user.created", actor="system:cli", entity_type="user", entity_id=u.id,
                      detail={"email": u.email, "role": role})
     print(f"Created {email} ({role}). They set up 2FA at first sign-in.")
+
+
+def set_password(email):
+    pw = getpass.getpass("New password (12+ characters): ")
+    if pw != getpass.getpass("Repeat: "):
+        sys.exit("Passwords differ")
+    try:
+        new_hash = hash_password(pw)
+    except ValueError as e:
+        sys.exit(str(e))
+    with session_scope() as db:
+        u = db.scalar(select(User).where(User.email == email.lower()))
+        if not u:
+            sys.exit("No such user")
+        u.password_hash, u.failed_logins, u.locked_until = new_hash, 0, None
+        end_all_sessions(db, u.id)
+        audit.record(db, "user.password_set", actor="system:cli", entity_type="user", entity_id=u.id)
+    print(f"Password changed for {email}. Any open sessions were signed out.")
 
 
 def reset_2fa(email):
@@ -119,7 +138,8 @@ def try_model(prompt):
     print(f"[{out.provider}/{out.model}] {out.tokens_in}→{out.tokens_out} tokens\n{out.text}")
 
 
-COMMANDS = {"create-user": create_user, "reset-2fa": reset_2fa, "baseline": baseline, "run-jobs": run_jobs,
+COMMANDS = {"create-user": create_user, "set-password": set_password, "reset-2fa": reset_2fa,
+            "baseline": baseline, "run-jobs": run_jobs,
             "load-knowledge": load_knowledge, "set-cap": set_cap, "recheck": recheck,
             "seed-samples": seed_samples, "try-model": try_model}
 
