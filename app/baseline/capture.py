@@ -77,11 +77,19 @@ def _gsc_site(svc) -> str:
                          f"(it can see: {', '.join(sites) or 'nothing'})")
 
 
-def _gsc_query(svc, site, start, end, dims, limit=25000):
+# A domain property (sc-domain:) also covers subdomains such as ai-ba.cyberascent.com, a separate funnel. The
+# website baseline counts only pages on the www host.
+WEBSITE_PAGES = {"dimension": "page", "operator": "includingRegex", "expression": r"^https://www\.cyberascent\.com/"}
+
+
+def _gsc_query(svc, site, start, end, dims, limit=25000, filters=None):
     rows, offset = [], 0
     while True:
         body = {"startDate": start.isoformat(), "endDate": end.isoformat(), "dimensions": dims,
                 "rowLimit": min(limit, 25000), "startRow": offset}
+        flt = ([WEBSITE_PAGES] if site.startswith("sc-domain:") else []) + list(filters or [])
+        if flt:
+            body["dimensionFilterGroups"] = [{"filters": flt}]
         got = svc.searchanalytics().query(siteUrl=site, body=body).execute().get("rows", [])
         rows += got
         if len(got) < 25000 or len(rows) >= limit:
@@ -114,10 +122,16 @@ def capture_gsc(db: Session) -> dict:
         for dim, limit in (("query", 1000), ("page", 1000), ("device", 10), ("country", 50)):
             for r in _gsc_query(svc, site, a, b, [dim], limit):
                 add(dim, r["keys"][0], r, period=period)
+        # The target market is the US only (client decision, 8 Dec 2026): keep US queries and pages separately.
+        us = [{"dimension": "country", "operator": "equals", "expression": "usa"}]
+        for dim in ("query", "page"):
+            for r in _gsc_query(svc, site, a, b, [dim], 1000, filters=us):
+                add(f"{dim}_us", r["keys"][0], r, period=period)
 
     clicks = sum(r["clicks"] for r in daily)
     impressions = sum(r["impressions"] for r in daily)
-    snap.summary = {"site": site, "days": len(daily), "clicks": clicks, "impressions": impressions,
+    snap.summary = {"site": site, "pages": "www.cyberascent.com only", "days": len(daily), "clicks": clicks,
+                    "impressions": impressions,
                     "first_day": daily[0]["keys"][0] if daily else None,
                     "compare": {"current": [cur_start.isoformat(), end.isoformat()],
                                 "previous": [prev_start.isoformat(), prev_end.isoformat()]}}

@@ -100,3 +100,53 @@ def test_sample_items_are_never_published(db):
     approvals.approve(db, item.id, item.current_version_id, make_user(db, "marketing_owner"))
     job = db.scalar(select(Job).where(Job.kind == "content.publish"))
     assert publish(db, job)["outcome"] == "held"
+
+
+def test_publish_rechecks_compliance_against_todays_knowledge_base(db):
+    """Approved on Monday, scheduled for Friday; on Wednesday the course is put on hold. Never publish."""
+    from app.knowledge.loader import load_courses
+    from app.models import Alert, AuditLog
+    load_kb(db)
+    item = submit(db, body="Join our SAP FICO batch with live trainers.")
+    approvals.approve(db, item.id, item.current_version_id, make_user(db, "marketing_owner"))
+    job = db.scalar(select(Job).where(Job.kind == "content.publish"))
+    load_courses(db, b"name,duration,mode,review_status\nSAP FICO,,Online,HOLD\nSQL,,Online,REVIEW\n", "t.csv", None)
+    out = publish(db, job)
+    assert out["outcome"] == "refused" and "Only courses cleared for marketing" in str(out["failed"])
+    assert db.get(ContentItem, item.id).status != "published"
+    assert db.scalar(select(Alert).where(Alert.kind == "publish_blocked")) is not None
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "publish.refused_failed_recheck")) is not None
+
+
+def test_publish_still_proceeds_when_checks_pass(db):
+    load_kb(db)
+    item = submit(db)
+    approvals.approve(db, item.id, item.current_version_id, make_user(db, "marketing_owner"))
+    job = db.scalar(select(Job).where(Job.kind == "content.publish"))
+    assert publish(db, job)["outcome"] == "held"  # passes checks; held only because no LinkedIn publisher yet
+
+
+def test_approved_item_publishes_at_its_scheduled_time_not_before(db):
+    from datetime import timedelta
+
+    from app.jobs import queue
+    from app.security import utcnow
+    load_kb(db)
+    when = utcnow() + timedelta(days=2)
+    item = approvals.submit(db, external_ref="sched-1", module="blog", kind="blog_post", channel="blog",
+                            title="Title", body="A clean post about SAP FICO careers.", author="agent:test",
+                            scheduled_for=when)
+    approvals.approve(db, item.id, item.current_version_id, make_user(db, "marketing_owner"))
+    job = db.scalar(select(Job).where(Job.kind == "content.publish"))
+    assert abs((job.run_after - when).total_seconds()) < 1
+    db.flush()
+    assert queue.claim(db, "w-test") is None  # not due yet: the worker must not pick it up
+
+
+def test_unscheduled_item_is_due_immediately(db):
+    load_kb(db)
+    item = submit(db)
+    approvals.approve(db, item.id, item.current_version_id, make_user(db, "marketing_owner"))
+    job = db.scalar(select(Job).where(Job.kind == "content.publish"))
+    from app.security import utcnow
+    assert job.run_after <= utcnow()

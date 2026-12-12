@@ -6,7 +6,14 @@
   baseline [gsc|ga4|all]             queue a baseline capture (the worker runs it)
   run-jobs                           run due jobs now in this process (no worker needed)
   load-knowledge KIND FILE           KIND = courses | claims | brand
-  set-cap MODULE INR [ALERT_PCT]     monthly model spend cap; MODULE = _total | blog | social | …
+  set-cap MODULE USD [ALERT_PCT]     monthly model spend ceiling; MODULE = _total | blog | social | …
+  init-totp-key                      create the 2FA encryption key file (once, on the host)
+  encrypt-totp                       encrypt any 2FA seed still stored in plain text
+  rotate-totp-key                    new key, re-encrypt every seed (old key kept until retired)
+  retire-totp-key KEY_ID             remove an old key once nothing uses it
+  research [SOURCE ...]              run research collectors now (default: all)
+  propose-topics [N]                 score signals and propose N topics for Gate 1 (default 6)
+  generate TOPIC_ID                  draft an approved topic now, in this process (local use)
   recheck                            re-run compliance checks on pending content
   seed-samples                       sample approval items, clearly marked SAMPLE (local only)
   try-model "PROMPT"                 one call through the model gateway (module: system)
@@ -106,14 +113,43 @@ def load_knowledge(kind, path):
         sys.exit(1)
 
 
-def set_cap(module, inr, alert_pct="80"):
+def set_cap(module, usd, alert_pct="80"):
     with session_scope() as db:
         cap = db.get(SpendCap, module) or SpendCap(module=module)
-        cap.monthly_cap_inr, cap.alert_at_pct = Decimal(inr), int(alert_pct)
+        cap.monthly_cap_usd, cap.alert_at_pct = Decimal(usd), int(alert_pct)
         db.merge(cap)
-        audit.record(db, "spend.cap_set", actor="system:cli", detail={"module": module, "inr": inr,
+        audit.record(db, "spend.cap_set", actor="system:cli", detail={"module": module, "usd": usd,
                                                                      "alert_pct": alert_pct})
-    print(f"cap {module}: ₹{inr}/month, alert at {alert_pct}%")
+    print(f"cap {module}: ${usd}/month, alert at {alert_pct}%")
+
+
+def init_totp_key():
+    from app import secretbox
+    print("Key file created." if secretbox.init_keys() else "Key file already exists; nothing changed.")
+
+
+def encrypt_totp():
+    from app.security import encrypt_legacy_secrets
+    with session_scope() as db:
+        n = encrypt_legacy_secrets(db)
+        audit.record(db, "security.totp_encrypted", actor="system:cli", detail={"count": n})
+    print(f"{n} plain 2FA seed(s) encrypted")
+
+
+def rotate_totp_key():
+    from app.security import rotate_totp_key as rotate
+    with session_scope() as db:
+        kid, n = rotate(db)
+        audit.record(db, "security.totp_key_rotated", actor="system:cli", detail={"key": kid, "count": n})
+    print(f"Active key is now {kid}; {n} seed(s) re-encrypted. Retire the old key with retire-totp-key.")
+
+
+def retire_totp_key(kid):
+    from app.security import retire_totp_key as retire
+    with session_scope() as db:
+        retire(db, kid)
+        audit.record(db, "security.totp_key_retired", actor="system:cli", detail={"key": kid})
+    print(f"Key {kid} removed.")
 
 
 def recheck():
@@ -138,10 +174,51 @@ def try_model(prompt):
     print(f"[{out.provider}/{out.model}] {out.tokens_in}→{out.tokens_out} tokens\n{out.text}")
 
 
+def research(*names):
+    from app.research.collectors import run_collectors
+    with session_scope() as db:
+        for r in run_collectors(db, list(names) or None):
+            print(f"{r.source:14} {r.status:15} rows={r.rows:<5} {(r.note or '')[:120]}")
+
+
+def propose_topics(n="6"):
+    from app.research.topics import propose_batch
+    with session_scope() as db:
+        for t in propose_batch(db, limit=int(n)):
+            print(f"#{t.id} {t.score:>5} {t.confidence:6} {t.timing:9} {t.title}")
+
+
+def generate(topic_id):
+    from app.jobs.handlers import blog_generate
+    from app.models import Job
+    with session_scope() as db:
+        print(blog_generate(db, Job(id=0, kind="blog.generate", payload={"topic_id": int(topic_id)})))
+
+
+def preview(item_id):
+    """Draft the package on the website (local test bench) and print its signed preview link."""
+    from app.connectors import website
+    from app.models import ContentItem
+    with session_scope() as db:
+        print(website.preview(db, db.get(ContentItem, int(item_id))))
+
+
+def performance():
+    """Per-URL performance of published posts and refresh tickets (also the weekly `blog.performance` job)."""
+    from app.blog import performance as perf
+    with session_scope() as db:
+        print(perf.collect(db))
+        for t in perf.decay(db):
+            print("refresh ticket:", t)
+
+
 COMMANDS = {"create-user": create_user, "set-password": set_password, "reset-2fa": reset_2fa,
             "baseline": baseline, "run-jobs": run_jobs,
             "load-knowledge": load_knowledge, "set-cap": set_cap, "recheck": recheck,
-            "seed-samples": seed_samples, "try-model": try_model}
+            "seed-samples": seed_samples, "try-model": try_model, "init-totp-key": init_totp_key,
+            "encrypt-totp": encrypt_totp, "rotate-totp-key": rotate_totp_key, "retire-totp-key": retire_totp_key,
+            "research": research, "propose-topics": propose_topics, "generate": generate,
+            "performance": performance, "preview": preview}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:

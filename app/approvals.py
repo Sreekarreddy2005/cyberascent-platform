@@ -60,7 +60,7 @@ def submit(db: Session, *, external_ref: str, module: str, kind: str, channel: s
 
     next_no = (db.scalar(select(func.max(ContentVersion.version_no)).where(ContentVersion.item_id == item.id))
                or 0) + 1
-    checks = compliance.run_checks(db, title, body)
+    checks = compliance.run_checks(db, title, body, meta)
     version = ContentVersion(item_id=item.id, version_no=next_no, title=title, body=body, meta=meta,
                              content_hash=h, checks=checks, checks_passed=compliance.passed(checks),
                              created_by=user.email if user else author)
@@ -105,7 +105,7 @@ def approve(db: Session, item_id: int, version_id: int, user: User, ip: str | No
     if not v.checks_passed:
         raise ApprovalError("A compliance check failed. Edit the content to fix it first.")
     appr = Approval(item_id=item.id, version_id=v.id, content_hash=v.content_hash, decision="approved",
-                    decided_by=user.id)
+                    decided_by=user.id, scheduled_for=item.scheduled_for)
     db.add(appr)
     db.flush()
     item.status = "approved"
@@ -113,8 +113,11 @@ def approve(db: Session, item_id: int, version_id: int, user: User, ip: str | No
     audit.record(db, "approval.approved", user=user, entity_type="content", entity_id=item.id,
                  detail={"version": v.version_no, "hash": v.content_hash}, ip=ip)
     # One publish job per approval decision. The target side is idempotent by external_ref as well.
+    # It waits for the item's scheduled time; an item with no (or a past) schedule goes out at once.
+    run_after = item.scheduled_for if item.scheduled_for and item.scheduled_for > utcnow() else None
     queue.enqueue(db, "content.publish", f"publish:{item.id}:{v.id}:{appr.id}",
-                  {"item_id": item.id, "version_id": v.id, "content_hash": v.content_hash, "approval_id": appr.id})
+                  {"item_id": item.id, "version_id": v.id, "content_hash": v.content_hash, "approval_id": appr.id},
+                  run_after=run_after)
     return item
 
 
@@ -180,7 +183,30 @@ def valid_approval(db: Session, item_id: int, version_id: int, content_hash_: st
     latest = db.scalar(select(Approval).where(Approval.item_id == item_id)
                        .order_by(Approval.decided_at.desc(), Approval.id.desc()).limit(1))
     return latest is not None and latest.id == approval_id and latest.decision == "approved" \
-        and latest.version_id == version_id and latest.content_hash == content_hash_
+        and latest.version_id == version_id and latest.content_hash == content_hash_ \
+        and latest.scheduled_for == item.scheduled_for  # the approved time, too
+
+
+def reschedule(db: Session, item_id: int, when, user: User, ip: str | None = None) -> ContentItem:
+    """Change the publish time of a pending item (the approver accepts or edits the slot before approving).
+    An approved item must be reopened first: its approval covers the time it was approved for."""
+    from app.blog import schedule
+    if not can(user.role, "approvals.decide"):
+        raise ApprovalError("Only the marketing owner can decide")
+    item = _locked_item(db, item_id)
+    if item.status != "pending":
+        raise ApprovalError("Reopen the item first: its approval covers the time it was approved for")
+    issues = schedule.problems(db, when, exclude_item_id=item.id) if item.channel == "blog" else []
+    if issues:
+        nxt = schedule.next_slot(db, exclude_item_id=item.id, after=max(when, utcnow()))
+        raise ApprovalError(f"That time is not available ({'; '.join(issues)}). Next free slot: "
+                            f"{schedule.fmt_et_pt(nxt)}")
+    previous = item.scheduled_for
+    item.scheduled_for = when
+    item.updated_at = utcnow()
+    audit.record(db, "content.rescheduled", user=user, entity_type="content", entity_id=item.id,
+                 detail={"from": previous.isoformat() if previous else None, "to": when.isoformat()}, ip=ip)
+    return item
 
 
 def recheck_pending(db: Session, user: User | None = None) -> int:
@@ -191,7 +217,7 @@ def recheck_pending(db: Session, user: User | None = None) -> int:
         v = item.current_version
         if v is None:
             continue
-        checks = compliance.run_checks(db, v.title, v.body)
+        checks = compliance.run_checks(db, v.title, v.body, v.meta)
         if checks != v.checks:
             v.checks, v.checks_passed = checks, compliance.passed(checks)
             n += 1

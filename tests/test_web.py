@@ -11,6 +11,7 @@ from app.permissions import can
 from tests.conftest import make_user
 
 PAGES = {"/overview": "dashboard.view", "/search": "search.view", "/approvals": "approvals.view",
+         "/topics": "approvals.view", "/calendar": "approvals.view",
          "/knowledge": "knowledge.view", "/usage": "usage.view", "/jobs": "jobs.view", "/audit": "audit.view",
          "/users": "users.manage"}
 
@@ -19,7 +20,8 @@ def signed_in(role):
     from app.web.main import app
     with session_scope() as db:
         u = make_user(db, role)
-        secret = u.totp_secret
+        from app.security import get_totp_secret
+        secret = get_totp_secret(u)
     c = TestClient(app, follow_redirects=False)
     tok = re.search(r'name="pre_csrf" value="([^"]+)"', c.get("/login").text).group(1)
     r = c.post("/login", data={"email": f"{role}@t.test", "password": "a-long-password-1", "pre_csrf": tok})

@@ -11,7 +11,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.compliance import AMOUNT_RE, find_price
+from app.compliance import AMOUNT_RE, find_price, unsafe_pattern
 from app.models import BrandSetting, Claim, Course, User
 
 COURSE_COLUMNS = ["source_id", "name", "category", "review_status", "duration", "mode", "audience", "outcomes",
@@ -83,7 +83,7 @@ def load_courses(db: Session, raw: bytes, source: str, user: User | None) -> int
                 continue
             # Syllabus excerpts may name pricing as a topic taught (e.g. SAP IS-U "Rates and Prices");
             # only money amounts are refused there. Every other field refuses price words too.
-            hit = AMOUNT_RE.search(val) if col == "outcomes" else find_price(val)
+            hit = AMOUNT_RE.search(val) if col == "outcomes" else find_price(val, allow_salary=False)
             if hit:
                 problems.append(f"Row {i}: column “{col}” contains a price or fee (“{hit.group(0)}”). Remove "
                                 f"it: the platform never states prices.")
@@ -130,6 +130,9 @@ def load_claims(db: Session, raw: bytes, source: str, user: User | None) -> dict
                 re.compile(r["pattern"])
             except re.error as e:
                 problems.append(f"Row {i}: pattern is not valid ({e})")
+            else:
+                if why := unsafe_pattern(r["pattern"]):
+                    problems.append(f"Row {i}: pattern refused: {why}")
         if kind == "approved" and find_price(r.get("text", "")):
             problems.append(f"Row {i}: an approved claim cannot mention a price")
     if problems:

@@ -18,6 +18,11 @@ dependencies = [
     "httpx",
     "google-auth",
     "google-api-python-client",
+    "markdown-it-py>=3",
+    "nh3>=0.2",
+    "pillow>=11",
+    "feedparser>=6",
+    "cryptography>=44",
 ]
 
 [dependency-groups]

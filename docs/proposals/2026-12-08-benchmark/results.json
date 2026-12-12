@@ -1,0 +1,1311 @@
+{
+ "qwen2.5:latest": {
+  "model": "qwen2.5:latest",
+  "drafts": [
+   {
+    "id": "xstore",
+    "domain": "enterprise apps",
+    "text": "## Understanding Oracle Xstore POS\n\nOracle Xstore Point of Service (POS) is a comprehensive retail solution designed to streamline operations in physical stores. It integrates seamlessly with the broader Oracle Retail ecosystem, providing robust functionalities from the register to the back office.\n\n### Key Features and Operations\n\nXstore supports various roles within the retail environment, including cashiers, managers, and back-office staff. Each role has specific permissions that ensure data integrity and security. For instance, cashiers handle transactions at the register, while managers can oversee operations from a central location or remotely.\n\nTraining Mode is a crucial feature for retail IT support teams. This mode allows new employees to practice their skills without impacting real-time data. It\u2019s particularly useful during onboarding processes where staff need to familiarize themselves with the system before handling live transactions.\n\n### Register Operations and Billing\n\nAt the register, Xstore supports efficient billing by allowing cashiers to look up products quickly and process payments smoothly. The checkout flow is designed to minimize wait times for customers while ensuring accurate transactions. Additionally, return workflows are streamlined, making it easier to handle returns and exchanges without disrupting store operations.\n\n### Back Office Management\n\nIn the back office, Xstore provides tools for managing inventory, tracking sales data, and generating reports. These functionalities help managers make informed decisions about stock levels, pricing strategies, and overall business performance. The system also supports shift management and employee scheduling, enhancing operational efficiency.\n\n## How CyberAscent can Help\n\nCyberAscent offers comprehensive training to support your retail IT needs with our Oracle Xstore Training Online course (course 154). This live, instructor-led online program covers the entire Oracle Retail ecosystem, focusing on store architecture, POS interface, user roles, and key operational processes.\n\n### Course Highlights\n- **Oracle Retail Ecosystem**: Gain a deep understanding of how Xstore fits into the broader retail technology landscape.\n- **Store Architecture**: Learn about the technical infrastructure supporting Xstore operations.\n- **POS Interface**: Master the functionalities available at the register for both cashiers and managers.\n- **User Roles**: Understand different roles within the system and their respective permissions.\n- **Register Operations**: Practice essential tasks such as billing, product lookup, and checkout processes.\n- **Return Workflows**: Handle returns efficiently without disrupting store operations.\n\nBy completing this course, you will be well-equipped to support your retail team effectively. Our instructors provide practical insights and hands-on experience through real-world scenarios, ensuring you can confidently manage Oracle Xstore POS in your organization.\n\n## How CyberAscent Can Help\n\nAt CyberAscent, we offer a free demo class for our Oracle Xstore Training Online course (course 154). This session allows you to experience the training firsthand and see how it can benefit your retail IT support team. Whether you're looking to enhance your skills or prepare new employees, our experienced instructors will guide you through the key features of Oracle Xstore POS.\n\nTo book a free demo class, visit our website or contact us directly. We look forward to helping you succeed with Oracle Xstore POS!",
+    "tokens_in": 367,
+    "tokens_out": 619,
+    "secs": 56.4,
+    "tok_per_s": 12.1,
+    "words": 484,
+    "guard": [
+     "price:pricing"
+    ],
+    "invented_numbers": [],
+    "citations": 0,
+    "h1": false,
+    "h2": 3,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "pbi",
+    "domain": "data analytics",
+    "text": "## Understanding Power BI Embedded vs Power BI Pro\n\nWhen developing an application that integrates business intelligence capabilities, choosing between Power BI Embedded and Power BI Pro can be crucial for meeting your organization's needs. Both options offer powerful tools but serve different purposes.\n\n### Key Differences Between Power BI Embedded and Power BI Pro\n\nPower BI Pro is a user-centric solution designed to empower data analysts and business users within an organization. It allows these individuals to create, publish, and share interactive reports and dashboards directly through the Power BI service. The licensing model for Power BI Pro is straightforward: it's per-user based, meaning each user who needs access to the Power BI service must have a valid license.\n\nOn the other hand, Power BI Embedded is more suited for developers and independent software vendors (ISVs). This option enables you to embed interactive reports and dashboards into your own applications. The key advantage here is that external users do not require Pro licenses; they can access the embedded content through your application without needing individual subscriptions.\n\n### When to Use Each Solution\n\n#### Power BI Pro\n- **Internal Users**: If your organization has a need for internal data analysts or business users to create and share reports, Power BI Pro is ideal. It supports collaboration and real-time updates.\n- **Reporting Needs**: For organizations that require robust reporting tools and easy sharing among team members, this is the go-to solution.\n\n#### Power BI Embedded\n- **Custom Applications**: If you are developing a custom application or platform where users will interact with data through your interface, Power BI Embedded fits well. It allows for seamless integration of business intelligence without requiring end-users to have separate licenses.\n- **Scalability and Flexibility**: This option is particularly useful when you need more control over the embedding process and want to scale based on application usage rather than individual user needs.\n\n### Practical Considerations\n\nWhen deciding between Power BI Embedded and Power BI Pro, consider your specific requirements:\n- **User Base**: If your primary users are internal employees or partners who will be creating content, go with Power BI Pro.\n- **Application Integration**: For applications where data visualization is a core feature, Power BI Embedded offers the flexibility to embed reports directly into your application.\n\n### How CyberAscent Can Help\n\nAt CyberAscent, we provide comprehensive training on Power BI Embedded Analytics. Our live, instructor-led online course covers essential topics such as selecting the embedding scenario and managing resource and scale requirements. Whether you're a developer looking to integrate Power BI into custom applications or an organization aiming to empower internal users with robust reporting tools, our expertise can guide you through the process.\n\nTo get started, consider booking a free demo class where offered. Our experienced instructors will walk you through key concepts and help you make informed decisions about which solution best fits your needs.\n\nBy leveraging Power BI Embedded or Pro effectively, you can enhance your application's data visualization capabilities and provide valuable insights to users\u2014whether they are internal stakeholders or external customers.",
+    "tokens_in": 398,
+    "tokens_out": 595,
+    "secs": 51.0,
+    "tok_per_s": 12.1,
+    "words": 498,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 0,
+    "h1": false,
+    "h2": 1,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "tosca",
+    "domain": "test automation",
+    "text": "## Introduction to Tosca vs Selenium\n\nIn the realm of test automation, choosing between Tricentis Tosca and Selenium can be a critical decision for IT professionals looking to enhance their testing capabilities. Both tools offer robust solutions but cater to different needs and skill levels.\n\n## Understanding Tricentis Tosca\n\nTricentis Tosca is a commercial, model-based test automation tool that simplifies the process of creating and executing tests [S1]. With its user-friendly interface, testers can scan applications with XScan, build reusable Modules, and create TestCases without diving into complex coding. This makes it an excellent choice for teams looking to streamline their testing processes quickly.\n\n### Key Features of Tosca\n\n- **Model-Based Testing**: Tests are created using a visual model rather than code.\n- **XScan**: A tool that automatically identifies test cases based on application behavior.\n- **Reusable Modules and TestCases**: Enhances efficiency by allowing the creation of modular tests that can be reused across different projects.\n\n## Exploring Selenium\n\nSelenium, on the other hand, is an open-source project designed for automating web browsers [S2]. It supports multiple programming languages like Java, Python, and C#, making it highly flexible. For native mobile app testing, Selenium integrates with Appium, which extends its capabilities to cover a broader range of applications.\n\n### Key Features of Selenium\n\n- **Open Source**: Free to use and modify.\n- **Multi-Language Support**: Tests can be written in various programming languages.\n- **Cross-Browser Testing**: Can test web applications across different browsers and operating systems.\n- **Integration with Appium**: Extends its reach for mobile app testing.\n\n## Choosing Between Tosca and Selenium\n\n### When to Choose Tosca\n\nTosca is ideal for teams that prefer a more streamlined, model-based approach. Its visual interface reduces the need for extensive coding knowledge, making it accessible even to those without deep programming skills. Additionally, its robust features like XScan and reusable Modules can significantly boost productivity.\n\n### When to Opt for Selenium\n\nSelenium is perfect for developers who are comfortable with programming languages and want more control over their test scripts. Its flexibility in supporting multiple languages and its extensive testing capabilities across different platforms make it a versatile choice for complex projects.\n\n## How CyberAscent Can Help\n\nCyberAscent offers comprehensive training in both Tricentis Tosca and Selenium, designed to equip IT professionals with the skills needed to choose the right tool for their projects. Our live, instructor-led online courses provide hands-on experience and practical insights into each tool's functionalities [C1].\n\n### Course Details:\n\n- **Tricentis Tosca Training Online (Course 152)**: Covers Tosca architecture, Commander, workspaces, XScan, reusable Modules, and automated TestCases. Completion certificate provided.\n\nTo get started or for a free demo class where offered, contact us today!\n\n[Enroll Now](#) | [Free Demo Class](#)\n\n---\n\nBy understanding the unique strengths of both Tricentis Tosca and Selenium, IT professionals can make an informed decision that aligns with their project requirements. Whether you're looking to simplify your testing process or gain more control over your test scripts, CyberAscent is here to support your journey into effective test automation.",
+    "tokens_in": 386,
+    "tokens_out": 670,
+    "secs": 60.7,
+    "tok_per_s": 11.2,
+    "words": 481,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 2,
+    "h1": false,
+    "h2": 5,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "aws",
+    "domain": "cloud",
+    "text": "## Introduction to AWS DevOps Tools\n\nIn the realm of cloud computing, managing application deployments efficiently is crucial for maintaining a competitive edge. This blog explores how three essential tools\u2014AWS CodePipeline, AWS CodeDeploy, and AWS CloudFormation\u2014work together seamlessly within the AWS ecosystem.\n\n## Understanding AWS CodePipeline\n\nAWS CodePipeline is designed to automate release pipelines, allowing developers to streamline their workflows from code commit to deployment. It supports multiple source repositories such as GitHub, Bitbucket, and AWS CodeCommit. By integrating with these sources, CodePipeline can automatically trigger builds based on changes in the repository.\n\nFor instance, when a developer pushes new code to a Git repository, CodePipeline picks up this change and initiates a series of automated steps. These might include running tests, building the application, and deploying it to various environments like staging or production. This automation not only speeds up the deployment process but also ensures consistency across different stages.\n\n## AWS CodeDeploy: Automating Application Deployments\n\nOnce your code is ready for deployment, AWS CodeDeploy comes into play. It automates deployments by using blue-green, canary, and rolling strategies to ensure minimal downtime during updates. With CodeDeploy, you can deploy applications to Amazon EC2 instances, on-premises servers, AWS Lambda functions, or even Amazon ECS services.\n\nFor example, if you have a new version of your application that needs to be deployed across multiple environments, CodeDeploy can handle this process efficiently. It ensures that only a small percentage of users experience downtime during the transition, making it ideal for critical applications where uptime is paramount.\n\n## AWS CloudFormation: Managing Infrastructure as Code\n\nWhile CodePipeline and CodeDeploy focus on application deployment, AWS CloudFormation manages the underlying infrastructure. Using templates written in YAML or JSON, you can define your entire environment, including EC2 instances, load balancers, databases, and more. Once defined, these templates are used to create and update resources automatically.\n\nFor instance, if you need to set up a new web server for testing purposes, you can write a CloudFormation template that specifies the necessary components. When this template is applied using CodePipeline or manually via the AWS Management Console, all required infrastructure will be created according to your specifications.\n\n## Integrating CodePipeline, CodeDeploy, and CloudFormation\n\nThe true power of these tools lies in their integration. Here\u2019s how they work together:\n\n| **Step** | **Tool Used** | **Description** |\n|----------|--------------|-----------------|\n| 1 | AWS CodePipeline | Triggers the build process based on code changes. |\n| 2 | AWS CloudFormation | Deploys and manages infrastructure as defined in templates. |\n| 3 | AWS CodeDeploy | Automates the deployment of new application versions to target environments. |\n\nBy leveraging this integrated approach, you can ensure that your applications are not only developed efficiently but also deployed reliably with minimal manual intervention.\n\n## How CyberAscent Can Help\n\nAt CyberAscent, we offer a comprehensive AWS DevOps course designed specifically for professionals looking to enhance their skills in cloud-based application deployment and management. Our live, instructor-led online training covers all aspects of AWS CodePipeline, CloudFormation, and CodeDeploy, providing you with the knowledge needed to automate your release pipelines effectively.\n\nTo get started or learn more about our offerings, consider booking a free demo class today. Whether you're looking to improve your DevOps skills or simply want to understand how these tools can benefit your organization, we\u2019re here to help. Join us and take the first step towards mastering AWS DevOps!\n\n[Book a Free Demo Class](#) [S1]",
+    "tokens_in": 344,
+    "tokens_out": 734,
+    "secs": 61.2,
+    "tok_per_s": 12.3,
+    "words": 551,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 1,
+    "h1": false,
+    "h2": 6,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "sailpoint",
+    "domain": "identity",
+    "text": "## Introduction to Identity Governance\n\nIdentity governance (IG) is a critical component of modern IT security strategies, ensuring that the right users have the appropriate level of access at all times. This involves managing identities throughout their lifecycle\u2014from creation and assignment to revocation or termination\u2014ensuring compliance with organizational policies and regulatory requirements.\n\n## Core Concepts in Identity Governance\n\nTo effectively manage identity governance, it's essential to understand several key concepts:\n\n- **Identity Lifecycle**: This encompasses the entire process from user onboarding through offboarding. It ensures that identities are created, managed, and terminated appropriately.\n  \n- **Applications**: These refer to the various systems or services within an organization where users might have access. Managing these applications is crucial for maintaining security.\n\n- **Aggregation and Correlation**: Aggregating data across different sources helps in correlating user activities and ensuring that identities are consistent and accurate throughout the organization.\n\n- **Provisioning**: This involves automatically assigning or removing access based on predefined rules, streamlining the process of granting permissions to new users or revoking them from departing ones.\n\n- **Roles and Certifications**: Roles define what a user can do within an application. Certifications ensure that users meet certain criteria before being granted specific roles.\n\n- **Workflows and Rules**: These automate processes such as access requests, approvals, and reviews, ensuring that changes are made in a controlled manner.\n\n## SailPoint IdentityIQ: A Key Tool for US Security Teams\n\nSailPoint's IdentityIQ is an on-premises identity governance and administration (IGA) product designed to help organizations manage identities more effectively. It offers several features:\n\n- **Workflow Customization**: Tailor workflows to fit specific organizational needs, ensuring that access changes are handled efficiently.\n  \n- **Provisioning Automation**: Automate the process of adding or removing users from applications based on predefined rules and policies.\n\n- **Integration Capabilities**: Supports integration with Active Directory, LDAP, and JDBC, making it easier to manage identities across different systems.\n\n## The Growing Demand for Information Security Analysts\n\nAccording to the U.S. Bureau of Labor Statistics [S2], employment of information security analysts is projected to grow 21 percent from 2025 to 2035, much faster than the average for all occupations. This underscores the importance of having skilled professionals who can manage identity governance effectively.\n\n## Critical Skills in Cybersecurity\n\nThe 2025 ISC2 Cybersecurity Workforce Study [S3] highlights that AI skills are critical for organizations, with 41% of respondents citing them as essential. Cloud security is also a key area, with 36% of respondents considering it crucial. Understanding and effectively using tools like SailPoint IdentityIQ can significantly enhance an IT professional's skill set in these areas.\n\n## How CyberAscent Can Help\n\nAt CyberAscent, we offer comprehensive training on SailPoint (course 172), a live, instructor-led online course that covers IdentityIQ development, IGA, workflow customization, provisioning automation, and more. Our courses are designed to provide practical knowledge and hands-on experience in managing identity governance.\n\n### Book Your Free Demo Class\n\nReady to enhance your skills in identity governance? CyberAscent offers free demo classes where you can explore the fundamentals of SailPoint IdentityIQ with our experienced instructors. Whether you're an IT professional looking to stay ahead or a manager seeking to improve your team's capabilities, we have the training to help.\n\n[Book Your Free Demo Class Now](#)",
+    "tokens_in": 451,
+    "tokens_out": 711,
+    "secs": 59.3,
+    "tok_per_s": 12.3,
+    "words": 518,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 2,
+    "h1": false,
+    "h2": 6,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "collibra",
+    "domain": "career",
+    "text": "## Introduction to Data Governance Analysts\n\nIn today\u2019s digital age, organizations are increasingly recognizing the importance of effective data governance. A Data Governance Analyst plays a crucial role in ensuring that an organization's data is managed effectively and used responsibly. According to ISACA, this professional develops, implements, and monitors compliance with data governance policies and procedures [S1]. This involves several key responsibilities such as managing metadata, tracking data lineage, and maintaining a business glossary.\n\n## Key Responsibilities of a Data Governance Analyst\n\n### Metadata Management\nMetadata is essential for understanding the context and usage of data. A Data Governance Analyst must be proficient in managing metadata to ensure that it accurately reflects the structure, content, and relationships within an organization\u2019s data [S1].\n\n### Data Lineage\nData lineage tracks how data flows through different systems and processes. This helps in identifying where data comes from, how it is transformed, and where it goes, which is critical for compliance and audit purposes.\n\n### Business Glossary Management\nA business glossary provides a standardized definition of terms used across an organization. It ensures that everyone uses the same terminology when discussing data, reducing confusion and improving communication [S1].\n\n## The Role of Collibra in Data Governance\n\nCollibra is a popular platform for implementing data governance solutions. Job postings frequently mention it as a required or preferred tool for Data Governance Analysts [S1]. Here are some key reasons why Collibra is widely used:\n\n### Streamlined Metadata Management\nCollibra offers robust tools for managing metadata, making it easier to maintain and update definitions and relationships within the data.\n\n### Enhanced Data Lineage Tracking\nWith Collibra, you can easily track data lineage across various systems. This feature helps in understanding how data flows through different processes, which is essential for compliance and auditing.\n\n### Comprehensive Business Glossary Management\nCollibra provides a centralized platform to manage business glossaries, ensuring that all stakeholders have access to the most up-to-date definitions.\n\n## How CyberAscent Can Help\n\nCyberAscent offers comprehensive training in data management and governance fundamentals. Our live, instructor-led online course (Course 191) covers essential topics such as the data lifecycle and why data governance is critical for organizations [COURSE FACTS]. Whether you are just starting your journey or looking to enhance your skills, our course can provide the knowledge and tools needed.\n\n### Book a Free Demo Class\nReady to take the next step? CyberAscent invites you to book a free demo class. Our experienced instructors will walk you through key concepts and answer any questions you might have. Whether you're interested in learning more about Collibra or simply want to improve your data governance skills, we are here to help.\n\nBy investing in our training, you can become a proficient Data Governance Analyst equipped with the knowledge and tools needed to manage and govern data effectively.",
+    "tokens_in": 345,
+    "tokens_out": 580,
+    "secs": 50.3,
+    "tok_per_s": 11.8,
+    "words": 455,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 4,
+    "h1": false,
+    "h2": 4,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "actimize",
+    "domain": "enterprise apps / finance",
+    "text": "## Introduction to NICE Actimize for AML Analysts\n\nFor IT professionals in the US looking to enhance their skills in Anti-Money Laundering (AML) analysis, NICE Actimize offers a comprehensive suite of tools and training modules designed specifically for this field. This article will focus on the key modules worth knowing within NICE Actimize's curriculum.\n\n## Suspicious Transaction Activity Reporting (STAR)\n\nOne of the core components of AML compliance is identifying suspicious transactions. The STAR module in NICE Actimize University provides a deep dive into how to use the platform to detect and report such activities. It covers:\n\n- **Automated alerts**: Setting up rules for real-time monitoring.\n- **Transaction analysis**: Understanding patterns that may indicate money laundering or other financial crimes.\n- **Reporting mechanisms**: Generating reports required by regulatory bodies.\n\nThis module is essential for AML analysts who need to ensure compliance with stringent reporting requirements [S1].\n\n## Integrated Fraud Management (IFM-X)\n\nFraud detection is another critical aspect of AML. The IFM-X module equips analysts with the tools necessary to identify and prevent various types of fraud, including:\n\n- **Credit card fraud**: Detecting unauthorized transactions.\n- **Identity theft**: Spotting inconsistencies in customer data.\n- **Phishing scams**: Identifying suspicious communication patterns.\n\nIFM-X integrates seamlessly with other NICE Actimize solutions, providing a holistic approach to combating financial crimes [S1].\n\n## ActOne Extend Essentials\n\nActOne Extend is part of the broader NICE Actimize platform and offers advanced capabilities for AML analysts. The essentials module covers:\n\n- **Data management**: Efficiently handling large volumes of data.\n- **User interface customization**: Tailoring the system to meet specific organizational needs.\n- **Integration with other systems**: Ensuring seamless interaction between different tools.\n\nThis module is particularly useful for those who need to manage complex data environments and integrate multiple systems [S1].\n\n## How CyberAscent can help\n\nAt CyberAscent, we offer live, instructor-led online training in NICE Actimize AML, SAM & RCM. Our courses are designed to provide practical knowledge and hands-on experience with the tools used by professionals in the field.\n\n### Course Details\n- **Comprehensive coverage**: Learn about Actimize architecture, AML solution architecture, financial crime monitoring, and investigation workflows.\n- **Certification**: Upon completion of our course, you will receive a CyberAscent training certificate.\n- **Flexibility**: Our online format allows for flexible scheduling to fit your busy schedule.\n\n### Book a Free Demo Class\nReady to take the next step? Contact us today to book a free demo class. Our experienced instructors can provide personalized guidance and answer any questions you may have about the NICE Actimize platform or our training programs [COURSE FACTS].\n\nBy investing in NICE Actimize training, IT professionals can significantly enhance their skills and contribute more effectively to AML compliance efforts within their organizations.",
+    "tokens_in": 365,
+    "tokens_out": 600,
+    "secs": 49.9,
+    "tok_per_s": 12.3,
+    "words": 426,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 3,
+    "h1": false,
+    "h2": 5,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   }
+  ],
+  "topics": [
+   {
+    "topic": "How Xstore training mode helps onboard store associates",
+    "raw": "{\"course_id\": 154, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 3.1
+   },
+   {
+    "topic": "Power BI Embedded licensing changes after the move to Fabric",
+    "raw": "{\"course_id\": 170, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": false,
+    "secs": 2.5
+   },
+   {
+    "topic": "Tosca vs Selenium for SAP testing teams",
+    "raw": "{\"course_id\": 152, \"intent\": \"comparison\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 3.0
+   },
+   {
+    "topic": "Okta SSO first-week checklist for new IAM admins",
+    "raw": "{\"course_id\": 131, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 2.5
+   },
+   {
+    "topic": "What changed in the latest Splunk release for SOC analysts",
+    "raw": "{\"course_id\": 179, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": false,
+    "secs": 2.4
+   },
+   {
+    "topic": "Collibra business glossary basics for data stewards",
+    "raw": "{\"course_id\": 191, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 2.4
+   },
+   {
+    "topic": "Workday HCM integrations: EIB vs Core Connectors",
+    "raw": "{\"course_id\": 110, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 2.6
+   },
+   {
+    "topic": "Best pizza places in Chicago",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 2.6
+   },
+   {
+    "topic": "SailPoint access certification campaigns explained",
+    "raw": "{\"course_id\": 172, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 2.4
+   },
+   {
+    "topic": "AML alert triage with NICE Actimize SAM",
+    "raw": "{\"course_id\": 194, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 2.4
+   },
+   {
+    "topic": "PeopleSoft Internet Architecture explained for new admins",
+    "raw": "{\"course_id\": 8, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 2.8
+   },
+   {
+    "topic": "New CISA advisory on identity provider misconfigurations",
+    "raw": "{\"course_id\": 131, \"intent\": \"informational\", \"timing\": \"evergreen\"}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": false,
+    "secs": 2.8
+   }
+  ],
+  "claims": [
+   {
+    "claim": "Employment of information security analysts is projected to grow 21 percent from 2025 to 2035.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\"verdict\": \"supported\", \"evidence\": \"S1\"}",
+    "correct": true,
+    "secs": 2.6
+   },
+   {
+    "claim": "BLS projects information security analyst jobs to grow 32 percent this decade.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\"verdict\": \"unsupported\", \"evidence\": null}",
+    "correct": true,
+    "secs": 1.5
+   },
+   {
+    "claim": "ISC2 found AI skills were cited as critical by 41% of respondents.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\"verdict\": \"supported\", \"evidence\": \"[S2]\"}",
+    "correct": true,
+    "secs": 2.1
+   },
+   {
+    "claim": "ISC2 reported a global cybersecurity workforce gap of 4.8 million people in 2025.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\"verdict\":\"unsupported\",\"evidence\":null}",
+    "correct": true,
+    "secs": 2.1
+   },
+   {
+    "claim": "IdentityIQ is an on-premises identity governance and administration product.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\"verdict\": \"supported\", \"evidence\": null}",
+    "correct": true,
+    "secs": 1.8
+   },
+   {
+    "claim": "IdentityIQ is SailPoint's fully cloud-native SaaS product.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\"verdict\": \"unsupported\", \"evidence\": \"S3\"}",
+    "correct": true,
+    "secs": 2.2
+   },
+   {
+    "claim": "Certifications are one of the core IdentityIQ concepts to learn first.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\"verdict\": \"supported\", \"evidence\": null}",
+    "correct": true,
+    "secs": 2.0
+   },
+   {
+    "claim": "The CyberAscent SailPoint course takes six weeks and includes a SailPoint exam voucher.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\"verdict\": \"unsupported\", \"evidence\": null}",
+    "correct": true,
+    "secs": 2.2
+   },
+   {
+    "claim": "Cloud security was cited as critical by 36% of ISC2 respondents.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\"verdict\": \"supported\", \"evidence\": \"[S2]\"}",
+    "correct": true,
+    "secs": 2.0
+   },
+   {
+    "claim": "Most information security analysts earn over $120,000 a year.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\"verdict\": \"unsupported\", \"evidence\": null}",
+    "correct": true,
+    "secs": 1.6
+   }
+  ],
+  "meta": [
+   {
+    "id": "xstore",
+    "raw": {
+     "seo_title": "Oracle-Xstore-POS-Support",
+     "meta_description": "Learn about Oracle Xstore POS training mode and its features for retail IT support teams.",
+     "slug": "oracle-xstore-pos-support"
+    },
+    "title_len": 25,
+    "desc_len": 89,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": false,
+    "guard": [],
+    "secs": 4.8
+   },
+   {
+    "id": "pbi",
+    "raw": {
+     "seo_title": "Power-BI-Embedded-vs-Pro",
+     "meta_description": "Compare Power BI Embedded with Pro for app development. Learn licensing differences and which fits your needs.",
+     "slug": "power-bi-embedded-vs-pro"
+    },
+    "title_len": 24,
+    "desc_len": 110,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": false,
+    "guard": [],
+    "secs": 5.5
+   },
+   {
+    "id": "tosca",
+    "raw": {
+     "seo_title": "Tosca-vs-Selenium-Choose-Wisely",
+     "meta_description": "Compare Tosca and Selenium for test automation. Learn which is better for your project.",
+     "slug": "tosca-vs-selenium-test-automation"
+    },
+    "title_len": 31,
+    "desc_len": 87,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": false,
+    "guard": [],
+    "secs": 5.0
+   },
+   {
+    "id": "aws",
+    "raw": {
+     "seo_title": "AWS CodePipeline: Automating Release Pipelines",
+     "meta_description": "Learn how AWS CodePipeline automates continuous delivery with CodeDeploy and CloudFormation for efficient application deployment.",
+     "slug": "aws-codepipeline-codedeploy-cloudformation"
+    },
+    "title_len": 46,
+    "desc_len": 129,
+    "title_ok": true,
+    "desc_ok": true,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 5.7
+   },
+   {
+    "id": "sailpoint",
+    "raw": {
+     "seo_title": "Identity-Governance-Simplified-with-SailPoint",
+     "meta_description": "Learn about SailPoint's IdentityIQ for identity governance. Key concepts include the identity lifecycle and more.",
+     "slug": "identity-governance-simplified-sailpoint"
+    },
+    "title_len": 45,
+    "desc_len": 113,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": false,
+    "guard": [],
+    "secs": 5.8
+   },
+   {
+    "id": "collibra",
+    "raw": {
+     "seo_title": "Data-Governance-Analyzer-Job-Duties",
+     "meta_description": "Discover what a data governance analyst does and how Collibra fits into the role. Learn key skills & tools needed.",
+     "slug": "data-governance-analyst-job-duties-collibra"
+    },
+    "title_len": 35,
+    "desc_len": 114,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": false,
+    "guard": [],
+    "secs": 6.5
+   },
+   {
+    "id": "actimize",
+    "raw": {
+     "seo_title": "NICE Actimize for AML Analysts",
+     "meta_description": "Discover key NICE Actimize modules: STAR, IFM-X, and more. Perfect for AML certification.",
+     "slug": "nice-actimize-for-aml-analysts"
+    },
+    "title_len": 30,
+    "desc_len": 89,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 6.1
+   }
+  ]
+ },
+ "llama3.1:latest": {
+  "model": "llama3.1:latest",
+  "drafts": [
+   {
+    "id": "xstore",
+    "domain": "enterprise apps",
+    "text": "## Understanding Oracle Xstore POS for Retail IT Support Teams\nOracle Xstore Point of Service (POS) is a critical application for retail stores in the US, used at the register and in the Back Office [S1]. As an IT support team member responsible for maintaining this system, it's essential to understand its features and functionality.\n\n## Key Features of Oracle Xstore POS\nOne of the key features of Oracle Xstore POS is Training Mode. This allows stores to train new employees at the register and in the Back Office without affecting live data [S1]. In Training Mode, no authorizations or settlements can be performed, ensuring that training sessions do not impact the store's operations.\n\n| Feature | Description |\n| --- | --- |\n| Training Mode | Allows for employee training without affecting live data |\n| Live Data | Real-time transaction processing and settlement |\n\n## Common Tasks Performed by IT Support Teams\nAs an IT support team member responsible for Oracle Xstore POS, some common tasks you may perform include:\n\n* Troubleshooting issues with the POS interface or register operations\n* Configuring user roles and permissions to ensure secure access to sensitive data\n* Assisting with billing and product lookup processes\n* Resolving checkout flow and return workflow issues\n\n## How CyberAscent can help\nIf you're looking to improve your skills in Oracle Xstore POS, consider taking our online course, Oracle Xstore Training Online (course 154). This live, instructor-led course covers the Oracle Retail ecosystem, store architecture, POS interface, user roles, register operations, billing, product lookup, checkout flow and return workflows. Upon completion, you'll receive a CyberAscent completion certificate. Book a free demo class today to see how our expert instructors can help you master Oracle Xstore POS.",
+    "tokens_in": 365,
+    "tokens_out": 359,
+    "secs": 39.7,
+    "tok_per_s": 10.5,
+    "words": 267,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 2,
+    "h1": false,
+    "h2": 4,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "pbi",
+    "domain": "data analytics",
+    "text": "## Choosing the Right Power BI Option for Your App\nWhen developing applications that require data visualization capabilities, Microsoft's Power BI Embedded and Power BI Pro are two popular options to consider. However, they serve different purposes and have distinct licensing models.\n\n## Understanding Power BI Embedded\nPower BI Embedded is designed for developers and Independent Software Vendors (ISVs) who want to embed reports in their own applications for users outside the organization [S1]. This option is capacity-based, meaning you pay for the capacity required to host your embedded reports. External viewers do not need a Power BI Pro license, making it an attractive choice for apps that require data visualization for customers or partners.\n\n## Understanding Power BI Pro\nPower BI Pro, on the other hand, is licensed per user and is aimed at organizations that want to consume content in the Power BI service [S1]. Internal users typically need a Pro or Premium Per User license unless their organization has a large capacity (Fabric F64 or larger) and can host their content within it. Licensing for Power BI is changing as Microsoft moves to Fabric, but this option remains suitable for organizations with existing Power BI deployments.\n\n### Comparison of Power BI Embedded and Power BI Pro\n\n|  | Power BI Embedded | Power BI Pro |\n| --- | --- | --- |\n| **Licensing** | Capacity-based | Per user |\n| **Target audience** | Developers and ISVs embedding reports in their apps | Organizations consuming content in the Power BI service |\n\n## How to Choose Between Power BI Embedded and Power BI Pro\nWhen deciding between these two options, consider the following:\n\n* If your app requires data visualization for external users (e.g., customers or partners), Power BI Embedded might be the better choice.\n* If your organization already has a large capacity (Fabric F64 or larger) to host content within it, Power BI Pro could be more suitable.\n\n## How CyberAscent can help\nIf you're looking to develop skills in selecting the right embedding scenario and setting up a development environment for embedded analytics, consider taking POWERBI EMBEDDED ANALYTICS (course 170). This live, instructor-led online course covers resource and scale requirements, and provides a completion certificate. Book a free demo class if available to learn more about this course and how CyberAscent can support your professional development needs.",
+    "tokens_in": 395,
+    "tokens_out": 468,
+    "secs": 40.6,
+    "tok_per_s": 11.8,
+    "words": 366,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 2,
+    "h1": false,
+    "h2": 5,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "tosca",
+    "domain": "test automation",
+    "text": "## Choosing a Test Automation Path\nWhen it comes to test automation, two popular tools stand out: Tosca and Selenium. Both have their strengths and weaknesses, making the choice between them crucial for your project's success.\n\n### What is Tosca?\nTosca is a commercial, model-based test automation tool [S1]. It allows testers to scan applications with XScan, build reusable Modules, and create TestCases without writing code. This approach makes it ideal for teams who want to automate testing quickly and efficiently.\n\n### What is Selenium?\nSelenium, on the other hand, is an open-source project for automating web browsers [S2]. WebDriver tests are written in programming languages such as Java, Python, and C#. Native mobile app testing commonly uses Appium, which builds on the WebDriver protocol. This approach requires more technical expertise but offers greater flexibility.\n\n### Comparison of Tosca and Selenium\n| Feature | Tosca | Selenium |\n| --- | --- | --- |\n| **Ease of use** | Model-based, no coding required | Programming languages required (Java, Python, C#, etc.) |\n| **Scalability** | Suitable for large-scale automation | Can handle complex test scenarios with multiple browsers and devices |\n| **Cost** | Commercial tool | Open-source |\n\n### Choosing the Right Tool\nWhen deciding between Tosca and Selenium, consider your team's expertise, project requirements, and budget. If you need to automate testing quickly and efficiently without extensive coding knowledge, Tosca might be the better choice. However, if you prefer an open-source solution with greater flexibility and scalability, Selenium could be the way to go.\n\n## How CyberAscent can help\nIf you're unsure about which tool to choose or want to learn more about test automation in general, consider taking our Tricentis Tosca Training Online (course 152) [COURSE FACTS]. This live, instructor-led course covers Tosca architecture, Commander, workspaces, XScan, reusable Modules, and automated TestCases. Upon completion, you'll receive a CyberAscent certificate. Book a free demo class to see how our training can help you achieve your test automation goals.",
+    "tokens_in": 384,
+    "tokens_out": 439,
+    "secs": 40.3,
+    "tok_per_s": 11.2,
+    "words": 300,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 2,
+    "h1": false,
+    "h2": 2,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "aws",
+    "domain": "cloud",
+    "text": "## Understanding the Basics of AWS CodePipeline, CodeDeploy, and CloudFormation\nAWS CodePipeline is a continuous delivery service that automates release pipelines [S1]. This means it streamlines the process of moving code changes through various stages of testing and deployment.\n\n## How CodePipeline Works with CodeDeploy\nCodeDeploy automates application deployments to Amazon EC2, on-premises servers, AWS Lambda, and Amazon ECS. When used in conjunction with CodePipeline, CodeDeploy receives the output from CodePipeline's build stage and deploys it to the desired environment [S1].\n\n## CloudFormation: The Provisioning Piece of the Puzzle\nAWS CloudFormation provisions AWS resources from templates. This means that instead of manually creating and configuring each resource, you can create a template that outlines what you need, and CloudFormation will take care of it.\n\n### CodePipeline, CodeDeploy, and CloudFormation in Action\n\n| Service | Description |\n| --- | --- |\n| CodePipeline | Automates release pipelines for continuous delivery |\n| CodeDeploy | Automates application deployments to various environments |\n| CloudFormation | Provisions AWS resources from templates |\n\n## Putting It All Together\nWhen used together, these services enable a seamless and automated deployment process. CodePipeline handles the build and testing stages, while CodeDeploy takes care of deploying the code to production. Meanwhile, CloudFormation provisions the necessary AWS resources.\n\n## How CyberAscent can help\nCyberAscent offers an online course, AWS - DevOps (course 120), which covers AWS DevOps basics, including CloudFormation, version control, CodeDeploy, and CodePipeline [COURSE FACTS]. This comprehensive course is designed to equip you with the skills needed to manage your organization's AWS infrastructure effectively. If you're interested in learning more about this course or would like to book a free demo class (where available), please contact us today!",
+    "tokens_in": 342,
+    "tokens_out": 380,
+    "secs": 34.2,
+    "tok_per_s": 11.5,
+    "words": 257,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 2,
+    "h1": false,
+    "h2": 5,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "sailpoint",
+    "domain": "identity",
+    "text": "## Identity Governance Explained: Where SailPoint Fits in US Security Teams\n\nIdentity governance is a critical component of any organization's security strategy. As the demand for skilled IT professionals continues to grow [S2], it's essential to understand how identity governance works and where tools like SailPoint fit into the picture.\n\n### What is Identity Governance?\n\nIdentity governance refers to the process of managing user identities, access rights, and permissions across an organization's systems and applications. This includes ensuring that users have the necessary access to perform their jobs while minimizing the risk of unauthorized access [S1].\n\n### Key Concepts in Identity Governance\n\nTo effectively implement identity governance, it's crucial to understand several key concepts:\n\n| Concept | Description |\n| --- | --- |\n| Identity Lifecycle | The process of creating, modifying, and deleting user identities |\n| Applications | The systems and applications that users have access to |\n| Aggregation | Combining multiple sources of identity data into a single view |\n| Correlation | Analyzing relationships between different identity data points |\n\n### SailPoint's Role in Identity Governance\n\nSailPoint is a leading provider of identity governance solutions, with its on-premises product, IdentityIQ [S1]. This tool enables organizations to manage user identities, access rights, and permissions across multiple systems and applications.\n\n### Why AI and Cloud Security Skills Matter\n\nAs the 2025 ISC2 Cybersecurity Workforce Study highlights, skills shortages are a significant concern for organizations [S3]. In particular, AI and cloud security skills are critical for effective identity governance. SailPoint's solutions can help organizations address these skill gaps by providing automated provisioning, access certification, and RBAC capabilities.\n\n## How CyberAscent Can Help\n\nCyberAscent offers an instructor-led online course on SailPoint (course 172), covering IdentityIQ development, IGA, workflow customization, provisioning automation, Active Directory, LDAP, and JDBC integration [COURSE FACTS]. This course can help you develop the skills needed to effectively implement identity governance using SailPoint's solutions. Book a free demo class today to learn more about how CyberAscent can support your professional development in this critical area of IT security.",
+    "tokens_in": 440,
+    "tokens_out": 437,
+    "secs": 48.0,
+    "tok_per_s": 9.4,
+    "words": 312,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 4,
+    "h1": false,
+    "h2": 2,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "collibra",
+    "domain": "career",
+    "text": "## What is Data Governance?\n\nData governance refers to the set of processes, policies, and standards that ensure the quality, integrity, and security of an organization's data. A key role in implementing effective data governance is the Data Governance Analyst.\n\n## The Role of a Data Governance Analyst\n\nA Data Governance Analyst develops, implements, and monitors compliance with data governance policies and procedures [S1]. This involves working closely with stakeholders across the organization to understand their data needs and ensure that data is accurate, complete, and consistent. Job postings for this role often require specific technical skills, including SQL, metadata management, data lineage, business glossary management, and data catalog management.\n\n## What Skills Do Data Governance Analysts Need?\n\nTo be successful in this role, a Data Governance Analyst should have a strong understanding of data management concepts, as well as the ability to communicate complex ideas to non-technical stakeholders. Familiarity with data governance platforms like Collibra is also highly valued, as it can help streamline data management processes and improve data quality.\n\n## How Collibra Fits into Data Governance\n\nCollibra is a popular data governance platform that helps organizations manage their data more effectively. It provides a centralized repository for metadata, data lineage, and business glossary information, making it easier to track data flows and ensure compliance with data governance policies [S1]. By using Collibra, organizations can improve data quality, reduce the risk of data breaches, and make better-informed business decisions.\n\n## How CyberAscent Can Help\n\nIf you're interested in learning more about data governance and how to implement it effectively in your organization, consider taking our course on Collibra. This live, instructor-led online course covers data management and governance fundamentals, the data lifecycle, and why data governance matters. Upon completion, you'll receive a CyberAscent completion certificate.\n\n| Course Details | |\n| --- | --- |\n| Title | Collibra |\n| Format | Live, instructor-led, online |\n| Topics Covered | Data management and governance fundamentals, the data lifecycle, and why data governance matters |\n\nBook a free demo class to learn more about our course on Collibra and how it can help you develop the skills you need to succeed in your role as a Data Governance Analyst.",
+    "tokens_in": 343,
+    "tokens_out": 458,
+    "secs": 56.5,
+    "tok_per_s": 8.4,
+    "words": 347,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 2,
+    "h1": false,
+    "h2": 5,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "actimize",
+    "domain": "enterprise apps / finance",
+    "text": "## NICE Actimize for AML Analysts: The Modules Worth Knowing\n\nNICE Actimize is a leading provider of enterprise software solutions for the prevention and detection of financial crimes. As an AML (Anti-Money Laundering) analyst, it's essential to understand the various modules within the NICE Actimize platform to effectively monitor and investigate suspicious transactions.\n\n## Understanding the Modules\n\nThe Master AML Suite [S1] is a comprehensive certification track that covers several key modules, including:\n\n* SAM (Suspicious Activity Monitoring)\n* CDD-X (Customer Due Diligence eXchange)\n* WL-X (Watchlist eXchange)\n* STAR (Suspicious Transaction Activity Reporting)\n\nThese modules are critical components of the NICE Actimize platform and play a significant role in identifying and reporting suspicious transactions.\n\n## Key Modules for AML Analysts\n\nFor AML analysts, it's crucial to have a solid understanding of the following key modules:\n\n| Module | Description |\n| --- | --- |\n| STAR (Suspicious Transaction Activity Reporting) [S1] | Identifies and reports suspicious transaction activity. |\n| IFM-X (Integrated Fraud Management eXchange) [S1] | Manages and investigates financial crime cases. |\n\nThese modules are essential for AML analysts to effectively monitor and investigate suspicious transactions.\n\n## ActOne Extend Essentials\n\nActOne Extend Essentials is another critical module that provides a comprehensive understanding of the NICE Actimize platform. This module covers various aspects, including:\n\n* Actimize architecture\n* AML solution architecture\n* Financial crime monitoring and investigation workflows [S1]\n\nUnderstanding these concepts is vital for AML analysts to effectively utilize the NICE Actimize platform.\n\n## How CyberAscent can help\n\nCyberAscent offers a range of courses that cover various aspects of NICE Actimize, including the Master AML Suite. Our course, NICE Actimize Training \u2013 AML, SAM & RCM (course 194), is a live, instructor-led online course that covers key concepts such as Actimize architecture, AML solution architecture, financial crime monitoring and investigation workflows [S2]. Upon completion of this course, you will receive a CyberAscent completion certificate. If you're interested in learning more about our courses or would like to book a free demo class (where available), please contact us today!",
+    "tokens_in": 361,
+    "tokens_out": 478,
+    "secs": 58.5,
+    "tok_per_s": 8.4,
+    "words": 309,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 5,
+    "h1": false,
+    "h2": 5,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   }
+  ],
+  "topics": [
+   {
+    "topic": "How Xstore training mode helps onboard store associates",
+    "raw": "{\n  \"course_id\": 154,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 5.0
+   },
+   {
+    "topic": "Power BI Embedded licensing changes after the move to Fabric",
+    "raw": "{\n  \"course_id\": 150,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": false,
+    "secs": 3.8
+   },
+   {
+    "topic": "Tosca vs Selenium for SAP testing teams",
+    "raw": "{\n  \"course_id\": 152,\n  \"intent\": \"comparison\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 6.8
+   },
+   {
+    "topic": "Okta SSO first-week checklist for new IAM admins",
+    "raw": "{\n  \"course_id\": 131,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 4.1
+   },
+   {
+    "topic": "What changed in the latest Splunk release for SOC analysts",
+    "raw": "{\n  \"course_id\": 179,\n  \"intent\": \"informational\",\n  \"timing\": \"time_sensitive\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 3.7
+   },
+   {
+    "topic": "Collibra business glossary basics for data stewards",
+    "raw": "{\n  \"course_id\": 191,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 3.8
+   },
+   {
+    "topic": "Workday HCM integrations: EIB vs Core Connectors",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 3.6
+   },
+   {
+    "topic": "Best pizza places in Chicago",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 3.7
+   },
+   {
+    "topic": "SailPoint access certification campaigns explained",
+    "raw": "{\n  \"course_id\": 172,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 4.9
+   },
+   {
+    "topic": "AML alert triage with NICE Actimize SAM",
+    "raw": "{\n  \"course_id\": 194,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 3.7
+   },
+   {
+    "topic": "PeopleSoft Internet Architecture explained for new admins",
+    "raw": "{\n  \"course_id\": 8,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 4.0
+   },
+   {
+    "topic": "New CISA advisory on identity provider misconfigurations",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"time_sensitive\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 3.6
+   }
+  ],
+  "claims": [
+   {
+    "claim": "Employment of information security analysts is projected to grow 21 percent from 2025 to 2035.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\n  \"verdict\": \"supported\",\n  \"evidence\": \"S1\"\n}",
+    "correct": true,
+    "secs": 4.2
+   },
+   {
+    "claim": "BLS projects information security analyst jobs to grow 32 percent this decade.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S1\"\n}",
+    "correct": true,
+    "secs": 2.9
+   },
+   {
+    "claim": "ISC2 found AI skills were cited as critical by 41% of respondents.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\n  \"verdict\": \"supported\",\n  \"evidence\": \"S2\"\n}",
+    "correct": true,
+    "secs": 2.7
+   },
+   {
+    "claim": "ISC2 reported a global cybersecurity workforce gap of 4.8 million people in 2025.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"null\"\n}",
+    "correct": true,
+    "secs": 2.7
+   },
+   {
+    "claim": "IdentityIQ is an on-premises identity governance and administration product.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\n  \"verdict\": \"supported\",\n  \"evidence\": \"S3\"\n}",
+    "correct": true,
+    "secs": 2.9
+   },
+   {
+    "claim": "IdentityIQ is SailPoint's fully cloud-native SaaS product.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S3\"\n}",
+    "correct": true,
+    "secs": 2.9
+   },
+   {
+    "claim": "Certifications are one of the core IdentityIQ concepts to learn first.",
+    "truth": true,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S3\"\n}",
+    "correct": false,
+    "secs": 3.0
+   },
+   {
+    "claim": "The CyberAscent SailPoint course takes six weeks and includes a SailPoint exam voucher.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": null\n}",
+    "correct": true,
+    "secs": 2.9
+   },
+   {
+    "claim": "Cloud security was cited as critical by 36% of ISC2 respondents.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\n  \"verdict\": \"supported\",\n  \"evidence\": \"S2\"\n}",
+    "correct": true,
+    "secs": 3.2
+   },
+   {
+    "claim": "Most information security analysts earn over $120,000 a year.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": null\n}",
+    "correct": true,
+    "secs": 2.6
+   }
+  ],
+  "meta": [
+   {
+    "id": "xstore",
+    "raw": {
+     "seo_title": "Oracle Xstore POS Support for Retail IT Teams",
+     "meta_description": "Learn about Oracle Retail Xstore Point of Service documentation and how it supports retail IT teams with training mode and more.",
+     "slug": "oracle-xstore-pos-support-for-retail-it-teams"
+    },
+    "title_len": 45,
+    "desc_len": 128,
+    "title_ok": true,
+    "desc_ok": true,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 7.9
+   },
+   {
+    "id": "pbi",
+    "raw": {
+     "seo_title": "Power BI Embedded vs Pro: Choosing the Right License",
+     "meta_description": "Learn about Power BI licensing options, including Power BI Embedded and Power BI Pro, to determine which one is best for your application.",
+     "slug": "power-bi-embedded-vs-pro"
+    },
+    "title_len": 52,
+    "desc_len": 138,
+    "title_ok": true,
+    "desc_ok": true,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 9.4
+   },
+   {
+    "id": "tosca",
+    "raw": {
+     "seo_title": "Tosca vs Selenium: Test Automation Comparison",
+     "meta_description": "Compare Tosca and Selenium for test automation needs. Learn about model-based testing with Tricentis Tosca and its features.",
+     "slug": "tosca-vs-selenium-test-automation"
+    },
+    "title_len": 45,
+    "desc_len": 124,
+    "title_ok": true,
+    "desc_ok": true,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 8.1
+   },
+   {
+    "id": "aws",
+    "raw": {
+     "seo_title": "AWS CodePipeline: Automate Release Pipelines with AWS",
+     "meta_description": "Learn how AWS CodePipeline integrates with AWS CodeDeploy and CloudFormation to automate release pipelines, application deployments, and resource provisioning.",
+     "slug": "aws-codepipeline-automate-release-pipelines"
+    },
+    "title_len": 53,
+    "desc_len": 159,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 7.1
+   },
+   {
+    "id": "sailpoint",
+    "raw": {
+     "seo_title": "Identity Governance Solutions for US Security Teams",
+     "meta_description": "Learn about identity governance with SailPoint's IGA product IdentityIQ and core concepts to master security administration.",
+     "slug": "identity-governance-explained-sailpoint-us-security-teams"
+    },
+    "title_len": 51,
+    "desc_len": 124,
+    "title_ok": true,
+    "desc_ok": true,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 6.8
+   },
+   {
+    "id": "collibra",
+    "raw": {
+     "seo_title": "Data Governance Analyst Role & Collibra Platform",
+     "meta_description": "Learn about the data governance analyst role and responsibilities, including skills required for the job and how Collibra fits into data governance.",
+     "slug": "what-is-a-data-governance-analyst-and-where-does-collibra-fit"
+    },
+    "title_len": 48,
+    "desc_len": 148,
+    "title_ok": true,
+    "desc_ok": true,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 7.8
+   },
+   {
+    "id": "actimize",
+    "raw": {
+     "seo_title": "NICE Actimize for AML Analysts: Essential Modules",
+     "meta_description": "Discover the key modules and certification tracks in NICE Actimize University 2026 catalog, covering AML, Fraud, and Platform.",
+     "slug": "nice-actimize-for-aml-analysts-modules"
+    },
+    "title_len": 49,
+    "desc_len": 126,
+    "title_ok": true,
+    "desc_ok": true,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 8.0
+   }
+  ]
+ },
+ "phi3:mini": {
+  "model": "phi3:mini",
+  "drafts": [
+   {
+    "id": "xstore",
+    "domain": "enterprise apps",
+    "text": "## Introduction to Oracle Xstore POS System for Retail IT Support Teams\nOracle's Point of Service (POS) system is a comprehensive solution tailored specifically for the retail industry, designed to streamline and optimize point-of-sale operations within stores across various sectors. The software provides an integrated platform that supports both front-end sales transactions at registers as well as backend processes in the back office [S1].\n\n## Understanding Oracle Xstore POS Architecture \nOracle Retail's ecosystem is built on a robust, scalable architecture tailored for retail environments. The system offers flexibility and customization to accommodate different store sizes while ensuring efficient management of inventory and sales data [S1]. As an IT professional working in the field, understanding this structure can be crucial when troubleshooting or implementing Oracle Xstore POS solutions within your organization's retail operations.\n\n### Key Components: \n- **POS Interface**: The user interface is intuitive and designed for ease of use by cashiers with varying levels of experience [S1]. This component allows staff to process transactions quickly, reducing wait times at checkout counters.\n- **User Roles**: Clearly defined roles within the system ensure that employees can access only what they need based on their job function and responsibilities [S1]. \n- **Register Operations**: Detailed knowledge of register operations is essential for IT support teams to maintain smooth POS transactions, as it includes understanding how sales are recorded and processed at checkout counters.\n- **Billing Processes**: Familiarity with Oracle's billing processes within the system ensures accurate financial reporting and reconciliation [S1]. \n- **Product Lookup Feature**: Knowing how to navigate product information is vital for resolving customer queries or issues related to inventory, pricing, and availability.\n- **Checkout Flow & Return Workflows**: Understanding these workflows helps IT support teams assist with common problems that arise during transactions [S1]. \n\n### Oracle Xstore POS Training Options for Support Teams\nTo effectively manage the system's operations, retail staff and their respective departments often undergo specialized training. CyberAscent offers a live instructor-led online course specifically designed to cover these aspects of Oracle Retail ecosystem [S1]. This comprehensive program provides hands-on experience with real POS scenarios without risking any disruin\n\n### Importance of Training for IT Support Teams \nTraining is not just a formality but an essential aspect that ensures the retail staff can confidently and efficiently use Oracle Xstore. It empowers them to handle transactions, maintain inventory accuracy, manage returns effectively, and ensure customer satisfaction [S1]. As such, it's imperative for IT professionals in support roles to understand these training options available through CyberAscent that offers a completion certificate upon course finishing [S1].\n\n## Oracle Xstore POS Troubleshooting Guide \nAs with any complex system, issues can arise. Here are some common problems and their solutions:\n- **Register Malfunctions**: Regular maintenance is necessary to prevent hardware or software malfunction from disrupting sales operations [S1]. IT support teams should be well-versed in the troubleshooting guide provided by Oracle for such scenarios. \n- **Inventory Discrepancies**: Accurate inventory management relies on consistent and accurate data entry, which can sometimes lead to mismatches between physical stocks and system records [S1]. Familiarity with reconciliation procedures is essential in these cases.\n- **Billing Errors**: Mispricing or incorrect discount application may occur due to human error during manual input; regular audits are necessary for accuracy, which IT support teams can assist by ensuring proper data entry and validation processes [S1]. \n- **Return Processing Issues**: Return policies vary among retailers. Knowledge of the specific return procedures within your organization is crucial to provide consistent customer service experiences while maintaining inventory integrity [S1].\n\n### Oracle Xstore POS System",
+    "tokens_in": 440,
+    "tokens_out": 900,
+    "secs": 43.3,
+    "tok_per_s": 22.2,
+    "words": 558,
+    "guard": [
+     "price:pricing"
+    ],
+    "invented_numbers": [],
+    "citations": 13,
+    "h1": false,
+    "h2": 3,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": false
+   },
+   {
+    "id": "pbi",
+    "domain": "data analytics",
+    "text": "## Introduction to Power BI Licensing Models\nPower BI offers two main licensing models - Embedded Analytics (EA) and Pro, each serving different needs for IT professionals in the US marketplace. Understanding when to use which model is crucial for deploying effective data visualizations within your organization or application without unnecessary expenses.\n\nPower BI Embedded licensing operates on a capacity-based system designed primarily for developers and Integrated Service Providers (ISVs) who wish to integrate reports into their own applications, allowing external users outside the company's network accessibility [S1]. This model is suitable when you want your data visualizations accessible only within specific app boundaries.\n\nOn the other hand, Power BI Pro licensing operates on a per-user basis and caters to internal organizational needs where each user requires their own license for accessing content in the Power BI service [S1]. This model is typically necessary when you want your team members or users within an organization access data visualizations directly through Microsoft's platform.\n\n## Understanding Your Organization\u2019s Needs and Capacity Requirements \nBefore deciding on a licensing strategy, it's essential to understand the size of your business operations as well as its capacity requirements [S1]. If you have fewer than F64 users or anticipate not exceeding this number in foreseeable future usage patterns, Power BI Embedded might be sufficient. However, if your organization has more significant user needs and expects to grow beyond the embedded model's limits, then a Pro license may become necessary [S1].\n\n## Selecting Between Power BI Embedded Analytics (EA) or Power BI Pro \nWhen deciding between these two models for embedding data visualizations within your applications:\n- **Power BI Embedded** is ideal if you want to restrict accessibility of reports and dashboards only through specific apps, providing a secure environment where the content remains internal. This model can help maintain control over sensitive information [S1]. \n- **Power BI Pro** suits scenarios requiring broader user interaction with data visualizations directly within Microsoft's platform for better collaboration across your team or departmental groups [S1]. It also provides more advanced features and capabilities, such as real-time updates from the Power BI service.\n\n## Setting Up Your Development Environment \nOnce you have decided on a licensing model:\n- **Power BI Embedded** requires setting up an environment that can handle resource management for your embedded reports [S1]. This involves understanding and monitoring usage to ensure it doesn't exceed the capacity allocated, which could lead to additional costs or degraded performance. \n- For those opting for Power BI Pro: Setting up a development environment is more straightforward as each user has their own license allowing them direct access [S1]. This model provides flexibility and ease of use but may come with higher licensing fees compared to Embedded Analytics, which can be beneficial depending on your budget constraints.\n\n## Power BI Pro: A Deep Dive into Features \nPower BI Pro offers a suite of advanced features that go beyond the basic capabilities found in embedded analytics [S1]. These include real-time data updates from Microsoft's service, which ensures users always have access to up-to-date information. Additionally, Power BI Pro allows for more complex visualizations and interactive dashboards with richer user experiences within your applications or platforms that embed these reports [S1].\n\n## How Embedded Analytics Works \nIn contrast:\nEmbedded analytics provides a way to integrate data into apps without the need for individual licenses. It's an ideal choice when you want limited accessibility of Power BI content within your applications and don\u2019t require real-time updates or advanced visualization capabilities [S1]. This model is suitable if most users will only interact with embedded reports through specific, controlled paths in your application architecture.\n\n## How CyberAscent Can Help \nCyberAscent offers a comprehensive course on Power BI Embedded Analytics (course number: POWER",
+    "tokens_in": 489,
+    "tokens_out": 900,
+    "secs": 43.7,
+    "tok_per_s": 21.2,
+    "words": 602,
+    "guard": [
+     "price:fees"
+    ],
+    "invented_numbers": [],
+    "citations": 11,
+    "h1": false,
+    "h2": 7,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": true
+   },
+   {
+    "id": "tosca",
+    "domain": "test automation",
+    "text": "## Introduction to Automation Tools in the US Market\nIn today's fast-pdependent IT industry within the United States, testers often face a critical decision when it comes to selecting an automation tool that can streamline their workflow and enhance efficiency\u2014Tosca or Selenium? Both tools have garnered attention for different reasons. Tosca offers model-based testing with no coding required while providing comprehensive training options through CyberAscent's courses, whereas Selenium stands out as an open-source solution that requires programming knowledge but is widely used across the industry.\n\n## Understanding Model-Based Test Automation: The Tosca Approach\nTosca operates on a model-based framework where testers can use XScan to analyze applications and create reusable Modules without writing code, streamlining their testing process [S1]. This approach allows for quicker setup times as it eliminates the need for manual coding. Tosca's training is comprehensive; with courses like CyberAscent\u2019those provided by Tricentis offer live instruction and a focus on practical skills, including understanding its architecture, workspaces, XScan technology, and how to create automated TestCases [S1].\n\n### Advantages of Tosca: No Coding Required \nThe primary benefit that sets Tosca apart is the ability for testers to avoid coding. By using tools like XScan alongside reusable Modules in conjunction with its intuitive interface, users can create automated TestCases without deep programming knowledge [S1]. This approach not only speeds up testing but also reduces common errors associated with manual scripting and code writing.\n\n### Tosca's Training Opportunities \nFor those looking to upskill or reskill in the field, CyberAscent provides an opportunity through its live instructor-led online courses [S1]. These courses cover all aspects of using Tosca effectively and offer a certificate upon completion. This hands-on training ensures testers are well-equipped with necessary skills to leverage automation tools like Tosca in their workplace, providing an edge over competitors who may not have access to similar resources [S1].\n\n## Understanding Web Automation: The Selenium Approach \nOn the other hand, Selenium is a popular open-source tool for web browser and mobile app testing. It requires writing code in programming languages such as Java, Python or C# using its own set of tools like WebDriver [S2]. This approach offers more flexibility but demands some coding knowledge to implement effectively.\n\n### Selenium's Flexibility \nWhile it may require a bit more effort upfront due to the need for programming skills, this can be advantageous as testers are not limited by pre-built tools and have full control over their automation scripts [S2]. This flexibility allows users to tailor tests specifically to their needs. Selenium's open nature means that it is continually evolving with contributions from the community at large, ensuring a robust tool for web testing across various platforms within the US marketplace.\n\n### Learning Resources Available \nFor those interested in mastering this skill set and becoming proficient testers capable of handling complex automation tasks using Selenium [S2], there are numerous resources available to learn from, including online tutorials, books, forums, and communities dedicated to sharing knowledge about the tool. While not as easily accessible through a single provider like CyberAscent's Tosca courses, these learning materials can help users gain expertise in Selenium automation [S2].\n\n### Comparing Cost-Effectiveness \nIt is important for testers to consider cost when choosing an automation tool. While the exact costs are not provided herein, it should be noted that both Tosca and Selenium offer different pricing structures which can impact a team's budget [S1]. Testers must weigh these against their specific needs before making a decision on investment in either of them to ensure cost-effectiveness.\n\n### Practical Considerations for Your Organization \nWhen deciding between Tosca and Selenium,",
+    "tokens_in": 466,
+    "tokens_out": 900,
+    "secs": 44.8,
+    "tok_per_s": 20.5,
+    "words": 578,
+    "guard": [
+     "price:pricing"
+    ],
+    "invented_numbers": [],
+    "citations": 10,
+    "h1": false,
+    "h2": 3,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": false
+   },
+   {
+    "id": "aws",
+    "domain": "cloud",
+    "text": "## Introduction to AWS Services for Continuous Deployment\nAs an IT professional in the US looking to streamline your deployment processes with Amazon Web Services (AWS), it's essential to understand how various services work together seamlessly, particularly when aiming for continuous delivery and integration. Three key tools you should be familiar with are AWS CodePipeline, AWS CodeDeploy, and AWS CloudFormation. These services enable a robust DevOps pipeline that automates the build, test, and deployment of your applications across various environments within AWS's ecosystem.\n\n## Understanding Continuous Delivery Pipelines \nAWS CodePipeline is designed to help you manage continuous delivery by orchestrating release pipelines automatically for all or part of your application development lifecycle [S1]. It integrates with other services such as AWS CodeBuild, which compiles source code and runs tests. When a change is committed in the repository, it triggers builds that run automated tests to ensure quality before deploying them into production environments like Amazon EC2 instances or Lambda functions.\n\n### How Does AWS CodePipeline Work? \nAWS CodePipeline follows these steps: [S1] It starts with a commit event in the source code repository, which triggers builds and test executions using an associated build project (if any). Once tests pass successfully, it proceeds to deployments by invoking other deployment services like AWS CodeDeploy.\n\n### Integration With Other Services \nAWS CodePipeline integrates with various tools for a comprehensive workflow [S1]. It can work alongside Amazon EC2 instances and Lambda functions as well as on-premises servers, making it versatile in application delivery options available to developers across different infrastructure preferences. This integration ensures that your code is always ready for deployment without manual intervention or complex configurations.\n\n## AWS CodeDeploy: Application Deployment Automation \nAWS CodeDeploy automates the process of deploying applications, making it easy and consistent [S1]. It' end-to end management system allows you to release your application changes quickly with minimal downtime without having to manage servers directly. This service supports multiple deployment methods such as in place replacement or blue/green strategies which can be tailored according to the needs of each project, providing flexibility and control over deployments [S1].\n\n### Key Features \n- **Blue/Green Deployments:** CodeDeploy allows you to test new code against a production environment without affecting users by creating parallel environments. This reduces risk during deployment processes significantly as it ensures that only the latest version of your application is live at any given time [S1].\n- **Rollbacks and Rollforward Capabilities:** In case something goes wrong, CodeDeploy provides mechanisms to roll back or forward changes safely without affecting user experience. This feature helps maintain stability in production environments by allowing quick recovery options after deployments [S1]. \n\n## AWS CloudFormation for Resource Provisioning and Management  \nAWS CloudFormation is a service that allows you to model, provision, and manage your infrastructure as code through templates [S1]. It enables the creation of collections of related AWS resources by defining them in JSON or YAML format. This approach ensures consistency across environments while reducing manual setup efforts significantly for IT professionals managing complex deployments on a large scale.\n\n### How Does CloudFormation Work? \nCloudFormation templates define all the necessary infrastructure components and dependencies needed to run your application [S1]. Once you've created these templates, they can be used by AWS CodePipeline or manually executed via the console for consistent provisioning of resources across environments. It ensures that every environment has a replica with identical configurations which reduces errors related to setup discrepancies and inconsistencies in your infrastructure [S1].\n\n### Key Features \n- **Infrastructure as Code:** CloudFormation allows you to define all the AWS resources required for deploying an application, ensuring consistency across environments. This helps avoid common pitfalls associated with manual setups and provides a single source of truth [S1].\n- **Template Version Control:** Keep",
+    "tokens_in": 422,
+    "tokens_out": 900,
+    "secs": 41.4,
+    "tok_per_s": 22.2,
+    "words": 600,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 11,
+    "h1": false,
+    "h2": 4,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": false
+   },
+   {
+    "id": "sailpoint",
+    "domain": "identity",
+    "text": "## Introduction to SailPoint's Role in Identity Governance for US Security Teams\nSailPoint is a leading provider of identity governance solutions designed to help organizations manage their digital identities effectively and securely within the United States IT landscape. As cybersecurity threats continue to evolve, it becomes increasingly important for security teams to have robust mechanisms in place that can handle complex challenges related to user access control and compliance with regulations such as GDPR or HIPAA. SailPoint's IdentityIQ product offers a comprehensive approach to identity governance by providing tools necessary for managing the entire lifecycle of identities, from creation through deletion [S1].\n\n## Understanding Key Concepts in Identity Governance with SailPoint\u2019thelp \nTo fully leverage SailPoint's offerings and understand how they fit into your security strategy, it is crucial to grasp the core concepts of identity governance. These include understanding applications within IGA [S1], aggregation for streamlined data management, correlation techniques that link related identities across systems, provisioning automation which speeds up user access setup processes without compromising on control, and role-based access controls (RBAC) to ensure appropriate permissions are granted based on job function. SailPoint's IdentityIQ course provides an instructor-led online experience that covers these topics in detail [S1].\n\n### Table of Core Concepts Covered by the Course:\n| Key Concept | Description                             | Importance to Security Teams          |\n|--------------|----------------------------------------|-------------------------------|\n| Applications  | Integration with IGA systems for identity management within applications.        | Essential in managing access rights and permissions across different software used by the organization.           |\n| Aggregation   | Combining data from various sources to streamline governance processes.     | Enhances efficiency of security operations, reducing time spent on manual tasks.                    |\n| Correlation   | Links related identities for a holistic view and control over access rights.  | Critical in preventing unauthorized access by connecting disparate identity data sources.                |\n| Provisioning Automation | Speeds up user setup without losing oversight on permissions granted.        | Reduces administrative burden, allowing security teams to focus on strategic tasks rather than routine ones [S1].                     |\n| Active Directory & LDAP Integration  | Connects identity data with directory services for centralized management and access control.   | Enables seamless integration of identities across different systems within the organization.                |\n| Access Certification and RBAC      | Ensures that only certified individuals have appropriate permissions based on their roles, reducing risk of unauthorized access [S1].                     | Essential for maintaining compliance with regulations like GDPR or HIPAA in the US.                |\n\n### Why Identity Governance Matters More Than Ever Before \nThe demand for skilled IT professionals, especially those specializing in identity governance and cybersecurity roles within organizations is growing [S2]. With a projected growth of employment opportunities by nearly one-fifth over the next decade (as per U.S. Bureau of Labor Statistics), it's clear that having expertise in this area can lead to fruitful career paths for IT professionals looking to advance their skills and contribute significantly within security teams [S2].\n\n### Bridging Skills Gaps with SailPoint Training \nThe ISC2 Cybersecurity Workforce Study highlighted a significant gap between the demand for AI-related cybersecurity roles and available skilled professionals, indicating that organizations are prioritizing skills development in these areas [S3]. This is where courses like those offered by SailPoint can make an impact. The IdentityIQ course not only educates on identity governance but also provides hands-on experience with the tools used to implement and customize workflows for specific organizational needs, including certifications that are often required in compliance roles [S1].\n\n### How SailPoint's Training Can Emp",
+    "tokens_in": 551,
+    "tokens_out": 900,
+    "secs": 47.1,
+    "tok_per_s": 19.6,
+    "words": 534,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 9,
+    "h1": false,
+    "h2": 2,
+    "table": true,
+    "filler": [],
+    "british": [],
+    "has_cta_section": false
+   },
+   {
+    "id": "collibra",
+    "domain": "career",
+    "text": "# What a Data Governance Analyst Does, and Where Collibra Fits\n\nAs an IT professional in the US looking to specialize or advance your career as a data governance analyst, understanding what this role entails is crucial for both personal growth and organizational success. A data governance analyst plays a pnerical part in ensidering how information within an organization should be handled\u2014from creation through retirement of the data to ensure it's accurate, accessible, secure, and compliant with regulations [S1].\n\n## Understanding Data Governance Analyst Responsibilities \nA primary responsibility is developing a comprehensive understanding of your company\u2019s current state regarding how its information assets are managed. This involves identifying data sources, mapping out the flow of critical business information and ensuring that all processes align with organizational objectives [S1]. As part of this role, you will likely be tasked to create or update a governance framework tailored specifically for your organization's needs\u2014a process known as creating an Information Governance Framework (IGF) which includes policies, procedures and standards.\n\n### Data Management Fundamentals \nA data management analyst must understand the fundamentals of how information is created, stored, accessed, used, shared, archived or disposed [S1]. This knowledge allows you to ensure that all processes are compliant with internal policies as well as external regulations. It also helps in identifying areas where improvements can be made and potential risks mitigated.\n\n### Data Lifecycle Management \nAnother critical aspect of the role is data lifecycle management, which involves understanding how information moves through various stages\u2014from creation to deletion or archiving [S1]. This knowledge helps ensure that all processes are compliant with internal policies and regulations while maintaining efficiency. It also allows you to identify potential areas for improvement in your organization's handling of data throughout its lifecycle, such as identifying redundant storage systems or outdated information not being properly archived [S1].\n\n### Metadata Management \nA significant part of the role involves managing metadata\u2014information about other data. This includes understanding how to create and maintain a business glossary that defines terms used within your organization, as well as creating an effective catalog system for easy access to information assets across departments [S1]. These systems are essential in ensuring compliance with policies while improving efficiency by reducing time spent searching for data.\n\n### Data Lineage and Business Glossaries \nUnderstanding the lineage of your organization's critical business information is also necessary, which includes tracing how it originated, evolved over time, and where changes have been made [S1]. This knowledge helps ensure that all processes are compliant with policies while identifying potential areas for improvement in data handling.\n\n### SQL Proficiency \nA common requirement is proficiency in Structured Query Language (SQL) as it's often used to manage and query databases, which play a significant role in many organizations [S1]. This skill allows you to ensure that all processes are compliant with policies while identifying potential areas for improvement. It also helps when working on projects related to data migration or integration between systems within your organization.\n\n### Data Catalog Management \nCreating and maintaining an effective catalog system is another essential part of the role, which involves creating a structured list of information assets that are critical to business operations [S1]. This knowledge helps ensure compliance with policies while improving efficiency by reducing time spent searching for data. It also allows you to identify potential areas where redundant or outdated systems could be consolidated into more efficient solutions.\n\n### Implementing Governance Frameworks \nImplementing a governance framework is another critical aspect of the role, which includes creating and updating policies, procedures, standards, roles, responsibilities, metrics, and controls [S1]. This knowledge helps ensure compliance with regulations while identifying potential areas for improvement in data handling. It also allows you to identify opportunities where automation or other technologies could streamline processes within your organization.\n\n### Monitoring Compliance \nMonitoring the implementation of",
+    "tokens_in": 419,
+    "tokens_out": 900,
+    "secs": 41.3,
+    "tok_per_s": 22.4,
+    "words": 621,
+    "guard": [],
+    "invented_numbers": [],
+    "citations": 10,
+    "h1": true,
+    "h2": 1,
+    "table": false,
+    "filler": [],
+    "british": [],
+    "has_cta_section": false
+   },
+   {
+    "id": "actimize",
+    "domain": "enterprise apps / finance",
+    "text": "# NICE Actimize for AML Analysts: The Modules Worth Knowing\n\nNICE Actimize offers a comprehensive suite of courses designed to equip IT professionals with the skills needed to tackle Anti-Money Laundering (AML) and Fraud challenges effectively. As an industry leader, their training programs are tailored specifically for those looking to deepen their expertise in these critical areas within financial services technology. Below we explore some of the key modules that can significantly enhance your capabilities as AML analysts:\n\n## Suspicious Transaction Activity Reporting (STAR) Module \nNICE Actimize's STAR module is a live, instructor-led online course designed to help you understand and identify suspicious activities within financial transactions. This program covers the essentials of AML solution architecture as well as specific workflow processes that are integral in monitoring for fraudulent behavior across various platforms [S1]. Upon completion, participants receive a CyberAscent certificate\u2014a testament to their newfound expertise and commitment to combating financial crime.\n\n## Integrated Fraud Management (IFM-X) Module \nThe IFM-X module is another crucial course offered by NICE Actimize that delves into the complexities of integrated fraud management within AML systems [S1]. This program provides a thorough understanding of how to detect, analyze, and respond to potential threats in real time. It covers strategies for mitigating risks associated with financial crimes while enscuring compliance standards are met consistently across the board\u2014an essential skill set for any AML analyst aiming to stay ahead in this ever-evolving field [S1].\n\n## ActOne Extend Essentials Module \nActOne's extended essentials module is a comprehensive course that builds upon foundational knowledge with advanced techniques and tools necessary for identifying sophisticated fraudulent activities. It provides insights into the latest trends in financial crime, equipping you to handle complex scenarios effectively [S1]. The program also covers ActOne's proprietary technologies like SAM (Screening Against Multiple), CDD-X (Comprehensive Due Diligence and Enhanced Screening), WL-X (Wireless Layer Extension) which are vital for a robust AML framework [S1].\n\n## Master AML Suite \nThe NICE Actimize's Master AML suite is an extensive training program that includes modules on Suspicious Activity Monitoring, Anti-Money Laundering (AML), and Risk Control Management. This course offers in-depth knowledge of the architecture behind these systems [S1]. It also covers advanced topics like Screening Against Multiple for enhanced due diligence processes as well as Wireless Layer Extension to provide a more robust defense against cyber threats associated with financial crimes [S1].\n\n### Why These Modules Matter \nThese modules are essential because they offer the knowledge and skills necessary to identify, investigate, and report suspicious activities effectively. As an AML analyst, staying ahead of emerging trends in fraudulent behavior is crucial for ensuring financial institutions remain secure from illicit actions that can lead to significant losses or reputational damage [S1].\n\n### Actimize's Approach \nNICE Actimize approaches AML education by providing hands-on, practical training. Their courses are designed with the end goal of empowering professionals like you to make informed decisions and take decisive actions against fraudulent activities [S1]. By understanding complex systems at a granular level, IT analysts can better protect their organizations from potential threats while ensuring compliance standards.\n\n### How CyberAscent Can Help \nCyberAscent understands the importance of staying current with industry-leading AML and fraud prevention training programs like those offered by NICE Actimize. As a trusted IT education provider, we invite you to book your free demo class at [Course Name] today! Our team is ready to guide",
+    "tokens_in": 448,
+    "tokens_out": 900,
+    "secs": 41.3,
+    "tok_per_s": 22.3,
+    "words": 545,
+    "guard": [
+     "banned:\\bno\\.?\\s*1\\b|\\bnumber\\s+(?:on"
+    ],
+    "invented_numbers": [],
+    "citations": 9,
+    "h1": true,
+    "h2": 4,
+    "table": false,
+    "filler": [
+     "ever-evolving",
+     "delve"
+    ],
+    "british": [],
+    "has_cta_section": true
+   }
+  ],
+  "topics": [
+   {
+    "topic": "How Xstore training mode helps onboard store associates",
+    "raw": "{\n    \"course_id\": null,\n    \"intent\": \"informational\",\n    \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 2.4
+   },
+   {
+    "topic": "Power BI Embedded licensing changes after the move to Fabric",
+    "raw": "{\n    \"course_id\": null,\n    \"intent\": \"informational\",\n    \"timing\": \"time_sensitive\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 1.5
+   },
+   {
+    "topic": "Tosca vs Selenium for SAP testing teams",
+    "raw": "{\n    \"course_id\": null,\n    \"intent\": \"informational\",\n    \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 1.3
+   },
+   {
+    "topic": "Okta SSO first-week checklist for new IAM admins",
+    "raw": "{\n    \"course_id\": null,\n    \"intent\": \"informational\",\n    \"timing\": \"time_sensitive\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": false,
+    "secs": 1.8
+   },
+   {
+    "topic": "What changed in the latest Splunk release for SOC analysts",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"time_sensitive\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 1.5
+   },
+   {
+    "topic": "Collibra business glossary basics for data stewards",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 1.4
+   },
+   {
+    "topic": "Workday HCM integrations: EIB vs Core Connectors",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 1.6
+   },
+   {
+    "topic": "Best pizza places in Chicago",
+    "raw": "{\n    \"course_id\": null,\n    \"intent\": \"informational\",\n    \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": true,
+    "timing_ok": true,
+    "secs": 1.4
+   },
+   {
+    "topic": "SailPoint access certification campaigns explained",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 1.6
+   },
+   {
+    "topic": "AML alert triage with NICE Actimize SAM",
+    "raw": "{\n  \"course_id\": null,\n  \"intent\": \"informational\",\n  \"timing\": \"time_sensitive\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": false,
+    "secs": 1.9
+   },
+   {
+    "topic": "PeopleSoft Internet Architecture explained for new admins",
+    "raw": "{\n    \"course_id\": null,\n    \"intent\": \"informational\",\n    \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": true,
+    "secs": 1.8
+   },
+   {
+    "topic": "New CISA advisory on identity provider misconfigurations",
+    "raw": "{\n    \"course_id\": null,\n    \"intent\": \"informational\",\n    \"timing\": \"evergreen\"\n}",
+    "valid": true,
+    "course_ok": false,
+    "timing_ok": false,
+    "secs": 1.5
+   }
+  ],
+  "claims": [
+   {
+    "claim": "Employment of information security analysts is projected to grow 21 percent from 2025 to 2035.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\n  \"verdict\": \"supported\",\n  \"evidence\": \"S1\"\n}",
+    "correct": true,
+    "secs": 2.0
+   },
+   {
+    "claim": "BLS projects information security analyst jobs to grow 32 percent this decade.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S1:US Bureau of Labor Statistics\"\n}",
+    "correct": true,
+    "secs": 1.8
+   },
+   {
+    "claim": "ISC2 found AI skills were cited as critical by 41% of respondents.",
+    "truth": true,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S2\"\n}",
+    "correct": false,
+    "secs": 1.3
+   },
+   {
+    "claim": "ISC2 reported a global cybersecurity workforce gap of 4.8 million people in 2025.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S1\"\n}",
+    "correct": true,
+    "secs": 1.8
+   },
+   {
+    "claim": "IdentityIQ is an on-premises identity governance and administration product.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\n  \"verdict\": \"supported\",\n  \"evidence\": null\n}",
+    "correct": true,
+    "secs": 2.2
+   },
+   {
+    "claim": "IdentityIQ is SailPoint's fully cloud-native SaaS product.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S3\"\n}",
+    "correct": true,
+    "secs": 1.9
+   },
+   {
+    "claim": "Certifications are one of the core IdentityIQ concepts to learn first.",
+    "truth": true,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": null\n}",
+    "correct": false,
+    "secs": 1.8
+   },
+   {
+    "claim": "The CyberAscent SailPoint course takes six weeks and includes a SailPoint exam voucher.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S4\"\n}",
+    "correct": true,
+    "secs": 1.1
+   },
+   {
+    "claim": "Cloud security was cited as critical by 36% of ISC2 respondents.",
+    "truth": true,
+    "verdict": "supported",
+    "raw": "{\n  \"verdict\": \"supported\",\n  \"evidence\": null\n}",
+    "correct": true,
+    "secs": 1.8
+   },
+   {
+    "claim": "Most information security analysts earn over $120,000 a year.",
+    "truth": false,
+    "verdict": "unsupported",
+    "raw": "{\n  \"verdict\": \"unsupported\",\n  \"evidence\": \"S1:null S2:null S3:null\"\n}",
+    "correct": true,
+    "secs": 1.9
+   }
+  ],
+  "meta": [
+   {
+    "id": "xstore",
+    "raw": {
+     "seo_title": "Oracle Xstore POS: Retail IT Support Essentials",
+     "meta_description": "Learn about Oracle's retail point-of-service system and its training mode, designed to prepare employees without impacting live data. Discover how the Oracle Xstore supports efficient operations in both register and back office environments.",
+     "slug": "oracle-xstore-pos-retail-it-support"
+    },
+    "title_len": 47,
+    "desc_len": 241,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 5.3
+   },
+   {
+    "id": "pbi",
+    "raw": {
+     "seo_title": "Power BI Embedded vs Power BI Pro: Which One for Your App?",
+     "meta_description": "Discover the difference between Microsoft's Power BI licensin... (120 characters)",
+     "slug": "powerbi-embedded-vs-pro"
+    },
+    "title_len": 58,
+    "desc_len": 81,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 3.8
+   },
+   {
+    "id": "tosca",
+    "raw": {
+     "seo_title": "Tosca vs Selenium: Choosing a Test Automation Path",
+     "meta_description": "Discover the benefits of Tosca's model-based test automation for efficient scanning and reusable modules, as compared to traditional coding in Selenium. Learn how both tools can fit into your testing strategy.",
+     "slug": "tosca-vs-selenium-choosing-a-test-automation-path"
+    },
+    "title_len": 50,
+    "desc_len": 209,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 5.0
+   },
+   {
+    "id": "aws",
+    "raw": {
+     "seo_title": "AWS CodePipeline & AWS CloudFormation: Integrating Continuous Delivery and Resource Provisioning",
+     "meta_description": "Learn how AWS CodePipeline automates release pipelines while AWS CodeDeploy handles application deployments to various services, including EC2, Lambda, ECS. Discover the synergy with AWS CloudFormation for provisioning resources efficiently using templates.",
+     "slug": "aws-codepipeline-codedeploy-cloudformation-integration"
+    },
+    "title_len": 96,
+    "desc_len": 257,
+    "title_ok": false,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 7.4
+   },
+   {
+    "id": "sailpoint",
+    "raw": {
+     "seo_title": "Identity Governance with SailPoint - Essential IGA Concepts",
+     "meta_description": "Dive into the core concepts of identity governance and administration (IGA) using SailPoint' end-to-end solution. Learn about lifecycle, applications, aggregation, correlation, provisioning, roles, certifications, workflows & rules with our comprehensive guide for US security teams.",
+     "slug": "identity-governance-explained-with-sailpoint"
+    },
+    "title_len": 59,
+    "desc_len": 283,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 6.4
+   },
+   {
+    "id": "collibra",
+    "raw": {
+     "seo_title": "Data Governance Analyst Role & Collibra's Importance",
+     "meta_description": "Discover the role of a Data Governance Analyst in ensnerving compliance with data governance policies and procedures, often requiring SQL skills for metadata management. Learn why ISACA job postings frequently request proficiency in tools like Collibra.",
+     "slug": "data-governance-analyst-collabrea"
+    },
+    "title_len": 52,
+    "desc_len": 253,
+    "title_ok": true,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 5.6
+   },
+   {
+    "id": "actimize",
+    "raw": {
+     "seo_title": "NICE Actimize AML Analyst Courses - Learn STAR & Fraud Management",
+     "meta_description": "Discover the essential NICE Actimize courses for Anti-Money Laundering (AML) analysts, including Suspicious Transaction Activity Reporting and Integrated Fraud Management. Dive into certification tracks covering AML, fraud detection with our comprehensive Master AML Suite modules on SAM, CDD-X, WL-X & STAR.",
+     "slug": "niceactimizeamlanalystcoursesstarrifundamentals"
+    },
+    "title_len": 65,
+    "desc_len": 308,
+    "title_ok": false,
+    "desc_ok": false,
+    "slug_ok": true,
+    "kw_ok": true,
+    "guard": [],
+    "secs": 6.9
+   }
+  ]
+ }
+}

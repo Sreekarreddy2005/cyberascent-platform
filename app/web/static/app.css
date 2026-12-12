@@ -263,3 +263,61 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 13px; }
   .tiles, .grid2, .uploads, .cols { grid-template-columns: 1fr 1fr; }
 }
 @media print { .side, .filters, .actions { display: none; } .shell { display: block; } }
+
+/* Topics (Gate 1) and article package (Gate 2) */
+.topgap { margin-top: 12px; }
+.small { font-size: 12.5px; }
+.tkw { margin: -4px 0 8px; font-size: 13px; }
+.scorebars { list-style: none; margin: 0 0 8px; padding: 0; font-size: 12.5px; }
+.scorebars li { display: grid; grid-template-columns: 104px 1fr 46px; gap: 8px; align-items: center; padding: 2px 0; }
+.scorebars .sb { width: 100%; height: 8px; display: block; }
+.scorebars .sb .bg { fill: #efefef; }
+.scorebars .sb .sf { fill: var(--series-1); }
+.scorebars .sv { text-align: right; font-variant-numeric: tabular-nums; }
+.scorebars .pen .sv { color: var(--bad); }
+.sigs li { padding: 3px 0; }
+input.wide { min-width: 420px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; font: inherit; }
+.pkg { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.pkg aside .card { margin-bottom: 16px; }
+.article { padding: 22px 28px; }
+.atitle { font-size: 26px; line-height: 1.25; margin: 6px 0 4px; }
+.feat { width: 100%; height: auto; border-radius: 8px; margin: 12px 0; border: 1px solid var(--line); }
+.prose { max-width: 74ch; font-size: 15px; line-height: 1.65; }
+.prose h2 { font-size: 19px; margin: 26px 0 8px; }
+.prose h3 { font-size: 16px; margin: 18px 0 6px; }
+.prose img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+.prose table { border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose blockquote { border-left: 3px solid var(--line); margin: 0; padding-left: 12px; color: var(--ink-2); }
+.thumb { margin: 0 0 12px; }
+.thumb img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.brk { word-break: break-all; }
+pre.ld { font-size: 12px; white-space: pre-wrap; word-break: break-all; background: #fafaf8; padding: 8px; border-radius: 6px; }
+@media (max-width: 1100px) { .pkg { grid-template-columns: 1fr; } }
+
+/* Editorial calendar (blog module). Status is always a word; colour only reinforces it. */
+.calstats { margin-bottom: 14px; }
+.cstat { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #f0f0ee; color: var(--ink-2); white-space: nowrap; }
+.cs-plan { background: #f0f0ee; color: var(--ink-2); }
+.cs-draft { background: var(--accent-soft); color: var(--accent); }
+.cs-ready { background: var(--accent); color: var(--accent-ink); }
+.cs-change { background: var(--warn-bg); color: #7a5200; }
+.cs-ok { background: var(--good-bg); color: var(--good); }
+.cs-pub { background: var(--good); color: #fff; }
+.cs-fail { background: var(--bad-bg); color: var(--bad); }
+.calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.calday { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-height: 150px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.calday header { font-size: 12.5px; color: var(--ink-2); display: flex; gap: 6px; align-items: baseline; }
+.calday .dow { font-weight: 650; color: var(--ink); }
+.calday.today { border-color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+.calday.weekend { background: #fbfbfa; }
+.calempty { margin: 4px 0; }
+.calitem { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; color: var(--ink); background: var(--surface); }
+.calitem:hover { border-color: var(--axis); text-decoration: none; background: #fafaf9; }
+.calitem .ctime { font-size: 11.5px; color: var(--ink-3); }
+.calitem .ctitle { font-size: 13px; font-weight: 600; line-height: 1.3; }
+.calbody { display: grid; grid-template-columns: 240px 1fr; gap: 16px; margin-top: 8px; }
+.calbody .kv { grid-template-columns: 120px 1fr; }
+.calimg { width: 240px; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+@media (max-width: 1100px) { .calgrid { grid-template-columns: 1fr 1fr; } .calbody { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .calgrid { grid-template-columns: 1fr; } }

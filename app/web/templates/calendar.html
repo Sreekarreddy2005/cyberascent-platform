@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Editorial calendar{% endblock %}
+{% block heading %}Editorial calendar{% endblock %}
+{% block question %}What is the blog publishing in the week of {{ start.strftime('%-d %b %Y') }}, and what needs you?{% endblock %}
+{% block headside %}
+<div class="row">
+  <a class="btn" href="/calendar?week={{ prev.isoformat() }}" aria-label="Previous week">← Week</a>
+  <a class="btn" href="/calendar">This week</a>
+  <a class="btn" href="/calendar?week={{ nxt.isoformat() }}" aria-label="Next week">Week →</a>
+</div>
+{% endblock %}
+{% block content %}
+{% set decide = can('approvals.decide') %}
+{% set CLS = {'Planned': 'cs-plan', 'Drafting': 'cs-draft', 'Ready for review': 'cs-ready', 'Changes requested': 'cs-change',
+              'Approved': 'cs-ok', 'Scheduled': 'cs-ok', 'Published': 'cs-pub', 'Failed': 'cs-fail', 'Unpublished': 'cs-plan'} %}
+
+<div class="tiles calstats">
+  {% for k in statuses %}{% if counts[k] or k in ('Planned', 'Ready for review', 'Scheduled', 'Published') %}
+  <div class="tile"><div class="tlabel"><span class="cstat {{ CLS[k] }}">{{ k }}</span></div><div class="tvalue">{{ counts[k] }}</div></div>
+  {% endif %}{% endfor %}
+  <div class="tile"><div class="tlabel">Cadence</div><div class="tvalue">{{ per_week }}<span class="muted small"> a week</span></div>
+    <div class="tnote"><a href="/topics#cadence">Change</a></div></div>
+</div>
+
+{% if decide %}
+<div class="batchbar">
+  <form method="post" action="/calendar/plan" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="week" value="{{ start.isoformat() }}">
+    <button class="btn" data-confirm="Research US demand and propose topics for the free slots of this week? It uses the local model and takes a few minutes.">Plan this week</button></form>
+  {% if planned %}
+  <form method="post" action="/topics-batch/approve" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for t in planned %}<input type="hidden" name="ids" value="{{ t.id }}">{% endfor %}
+    <button class="btn primary" data-confirm="Approve all {{ planned|length }} planned topics for drafting? Each article still needs your approval.">Approve {{ planned|length }} planned topic{{ 's' if planned|length > 1 }}</button></form>
+  {% endif %}
+  {% if ready %}
+  <form method="post" action="/approvals/batch" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for e in ready %}<input type="hidden" name="pairs" value="{{ e.item.id }}:{{ e.version.id }}">{% endfor %}
+    <button class="btn primary" data-confirm="Approve {{ ready|length }} article{{ 's' if ready|length > 1 }} exactly as shown, each at its scheduled time? A later edit needs approval again.">Approve {{ ready|length }} ready article{{ 's' if ready|length > 1 }}</button></form>
+  {% endif %}
+  <span class="muted small">Batch approval binds each article to the version and time shown here.{% if plan_job %} Last plan: {{ plan_job.status }}{% if plan_job.finished_at %}, {{ plan_job.finished_at|ist }}{% endif %}.{% endif %}</span>
+</div>
+{% endif %}
+
+<div class="pill-row filters">
+  <a class="pill {{ 'on' if view == 'week' }}" href="/calendar?week={{ start.isoformat() }}&view=week">Week</a>
+  <a class="pill {{ 'on' if view == 'list' }}" href="/calendar?week={{ start.isoformat() }}&view=list">List</a>
+</div>
+
+{% if view == 'week' %}
+<div class="calgrid" role="table" aria-label="Week of {{ start.strftime('%-d %B %Y') }}, US Eastern time">
+  {% for d in days %}
+  <section class="calday {{ 'today' if d == today }} {{ 'weekend' if d.weekday() >= 5 }}" role="cell">
+    <header><span class="dow">{{ d.strftime('%a') }}</span> <span class="dnum">{{ d.strftime('%-d %b') }}</span></header>
+    {% for e in by_day[d] %}
+    <a class="calitem" href="{{ '/approvals/' ~ e.item.id ~ '/package' if e.item else '/topics?status=' ~ ('proposed' if e.status == 'Planned' else 'all') ~ '#topic-' ~ e.topic.id }}">
+      <span class="cstat {{ CLS[e.status] }}">{{ e.status }}</span>
+      <span class="ctime">{{ e.when.astimezone(tz).strftime('%-I:%M %p') }} ET</span>
+      <span class="ctitle">{{ e.title }}</span>
+      {% if e.template %}<span class="muted small">{{ e.template.name }}</span>{% endif %}
+    </a>
+    {% else %}<p class="muted small calempty">No post</p>{% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% if not rows %}
+<div class="empty"><div class="etitle">Nothing planned for this week</div><p>{% if decide %}Use “Plan this week” and the agent proposes topics for the free slots, or wait for the weekly run.{% else %}The marketing owner plans the week.{% endif %}</p></div>
+{% endif %}
+{% endif %}
+
+<h2 class="topgap">Articles this week</h2>
+<div class="queue">
+{% for e in rows %}
+<article class="acard calcard">
+  <header>
+    <span class="cstat {{ CLS[e.status] }}">{{ e.status }}</span>
+    <span class="chan">{{ e.when.astimezone(tz).strftime('%a %-d %b, %-I:%M %p') }} ET</span>
+    {% if e.template %}<span class="tag">{{ e.template.name }}</span>{% endif %}
+    {% if e.topic %}<span class="tag">{{ 'Time-sensitive' if e.topic.timing == 'timely' else 'Evergreen' }}</span>{% endif %}
+    {% if e.checks_passed is not none %}<span class="tag {{ 'ok' if e.checks_passed else 'bad' }}">{{ 'Checks pass' if e.checks_passed else 'A check fails' }}{% if e.checks[1] %} · {{ e.checks[1] }} warning{{ 's' if e.checks[1] > 1 }}{% endif %}</span>{% endif %}
+  </header>
+  <div class="calbody">
+    {% if e.image and e.item %}<img class="calimg" src="/media/{{ e.item.external_ref }}/featured.png" alt="{{ e.image.alt }}" width="240" height="126" loading="lazy">{% endif %}
+    <div>
+      <h3>{% if e.item %}<a href="/approvals/{{ e.item.id }}/package">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}</h3>
+      <dl class="kv small">
+        {% if e.audience %}<dt>Audience</dt><dd>{{ e.audience }}</dd>{% endif %}
+        <dt>Keyword</dt><dd><strong>{{ e.keyword }}</strong>{% if e.tags %} · tags: {{ e.tags|join(', ') }}{% endif %}</dd>
+        {% if e.courses %}<dt>Courses</dt><dd>{% for c in e.courses %}<a href="{{ c.page_url }}" target="_blank" rel="noopener noreferrer">{{ c.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
+        {% if e.meta_title %}<dt>Search title</dt><dd>{{ e.meta_title }}</dd><dt>Description</dt><dd>{{ e.meta_description }}</dd>{% endif %}
+        {% if e.question %}<dt>Closing question</dt><dd>{{ e.question }}</dd>{% endif %}
+        {% if e.rationale %}<dt>Why this topic</dt><dd>{{ e.rationale }}{% if e.score is not none %} <span class="muted">(score {{ '%.0f'|format(e.score) }}, {{ e.confidence }} confidence)</span>{% endif %}</dd>{% endif %}
+        {% if e.signals %}<dt>Evidence</dt><dd>{% for sg in e.signals[:3] %}{{ sg.source }}: {{ sg.label }}{% if sg.get('value') is not none %} <strong>{{ sg.value }}</strong>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</dd>{% endif %}
+        {% if e.words %}<dt>Length</dt><dd>{{ e.words }} words{% if e.run.get('seconds') %} · drafted in {{ (e.run.seconds / 60)|round(1) }} min, {{ '{:,}'.format(e.run.get('tokens_in', 0)) }} tokens in{% endif %}</dd>{% endif %}
+      </dl>
+    </div>
+  </div>
+  <footer class="actions">
+    {% if e.item %}
+      <a class="btn" href="/approvals/{{ e.item.id }}/package">Review package</a>
+      {% if decide and e.item.status in ('pending', 'approved', 'rejected') %}
+      <form method="post" action="/approvals/{{ e.item.id }}/preview" target="_blank" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn">Preview on website ↗</button></form>
+      {% endif %}
+    {% elif e.topic and decide and e.status == 'Planned' %}
+      <form method="post" action="/topics/{{ e.topic.id }}/approve" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn primary">Approve topic</button></form>
+      <a class="btn" href="/topics#topic-{{ e.topic.id }}">Edit headline or reject</a>
+    {% elif e.status == 'Failed' and e.topic %}
+      <a class="btn" href="/topics?status=failed#topic-{{ e.topic.id }}">See why and retry</a>
+    {% endif %}
+  </footer>
+</article>
+{% endfor %}
+</div>
+
+<details class="card topgap"><summary><strong>How the week works</strong></summary>
+<ol class="small">
+  <li>Each week the agent researches US demand (Search Console, Stack Overflow, Wikipedia, release notes, competitor sitemaps) and proposes topics for the free slots. The cadence sets how many; a 7-day calendar is not 7 posts.</li>
+  <li>Each topic comes with a headline, audience, keyword, editorial template ({{ templates|map(attribute='name')|join(', ') }}), course and slot. Approve them in one go (Gate 1).</li>
+  <li>The agent drafts every approved topic: one focused request with the template, checks the facts and builds images, metadata and the course recommendation.</li>
+  <li>You review each finished package, preview it on the website, edit, reschedule, regenerate or approve; ready ones can be approved together (Gate 2).</li>
+  <li>At the approved time the exact approved version publishes, after a final compliance, course and freshness check. The result is verified and recorded in the audit log.</li>
+</ol>
+</details>
+{% endblock %}

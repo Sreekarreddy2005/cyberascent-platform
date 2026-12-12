@@ -14,6 +14,20 @@
   <div class="tile"><div class="tlabel">Banned claims</div><div class="tvalue">{{ claims|selectattr('kind','equalto','banned')|list|length }}</div><div class="tnote">Blocked before an approver sees them</div></div>
 </section>
 
+<section class="card" id="templates">
+  <div class="chead"><div><h2>Editorial templates</h2><p class="sub">How the blog agent shapes an article. It picks the template that fits each topic's search intent and varies them through the week. Stored in <code>knowledge/editorial_templates.json</code>.</p></div></div>
+  <form method="post" action="/settings/templates"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="tablewrap"><table class="rank small">
+    <thead><tr><th>On</th><th>Template</th><th>For</th><th>Opening</th><th>Visual</th><th>Length</th></tr></thead>
+    <tbody>{% for t in templates %}<tr>
+      <td><input type="checkbox" name="enabled" value="{{ t.id }}" {{ 'checked' if t.id not in templates_off }} {{ 'disabled' if not can('approvals.decide') }} aria-label="Use {{ t.name }}"></td>
+      <td><strong>{{ t.name }}</strong><br><span class="muted">{{ t.search_intent }}</span></td>
+      <td>{{ t.audience }}</td><td>{{ t.intro }}</td><td>{{ t.visual }}</td><td class="nowrap">{{ t.words[0] }}–{{ t.words[1] }} words</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% if can('approvals.decide') %}<div class="row topgap"><button class="btn">Save templates</button><span class="muted small">At least one stays on. Every change is in the audit log.</span></div>{% endif %}
+  </form>
+</section>
+
 {% if manage %}
 <section class="card">
   <div class="chead"><div><h2>Load the client’s files</h2><p class="sub">Save each Excel sheet as “CSV UTF-8”. A new file replaces the previous one; pending content is re-checked automatically. Rows that contain a price are refused.</p></div></div>

@@ -1,0 +1,15 @@
+# Never bake secrets, local data or tooling into the image. Secrets are mounted read-only at run time.
+.env
+.env.*
+!.env.example
+secrets/
+data/
+.git/
+.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+docs/
+*.log
+.DS_Store

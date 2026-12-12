@@ -9,7 +9,7 @@ from app.db import session_scope
 from app.knowledge.loader import LoadError, load_courses
 from app.models import Alert, ModelUsage, SpendCap
 from app.permissions import MATRIX, can
-from app.security import hash_password, verify_password, verify_totp
+from app.security import get_totp_secret, hash_password, verify_password, verify_totp
 from tests.conftest import make_user
 
 
@@ -24,8 +24,8 @@ def test_gateway_meters_every_call(db):
 
 
 def test_spend_cap_alerts_then_hard_stops(db, monkeypatch):
-    monkeypatch.setattr(gateway, "_cost", lambda i, o: Decimal("40"))
-    db.add(SpendCap(module="blog", monthly_cap_inr=Decimal("100"), alert_at_pct=50))
+    monkeypatch.setattr(gateway, "cost", lambda m, i, o: Decimal(40))
+    db.add(SpendCap(module="blog", monthly_cap_usd=Decimal(100), alert_at_pct=50))
     db.flush()
     gateway.generate(db, "blog", "a", provider=gateway.FakeProvider())   # 40
     gateway.generate(db, "blog", "b", provider=gateway.FakeProvider())   # 80, alert at >=50 next check
@@ -40,8 +40,8 @@ def test_spend_cap_alerts_then_hard_stops(db, monkeypatch):
 
 
 def test_total_cap_applies_across_modules(db, monkeypatch):
-    monkeypatch.setattr(gateway, "_cost", lambda i, o: Decimal("60"))
-    db.add(SpendCap(module="_total", monthly_cap_inr=Decimal("100"), alert_at_pct=80))
+    monkeypatch.setattr(gateway, "cost", lambda m, i, o: Decimal(60))
+    db.add(SpendCap(module="_total", monthly_cap_usd=Decimal(100), alert_at_pct=80))
     db.flush()
     gateway.generate(db, "blog", "a", provider=gateway.FakeProvider())
     gateway.generate(db, "social", "b", provider=gateway.FakeProvider())
@@ -86,7 +86,7 @@ def test_passwords_and_totp(db):
     with pytest.raises(ValueError):
         hash_password("short")
     u = make_user(db, "admin")
-    code = pyotp.TOTP(u.totp_secret).now()
+    code = pyotp.TOTP(get_totp_secret(u)).now()
     assert verify_totp(u, code)
     assert not verify_totp(u, code), "the same code must not work twice"
 
@@ -96,3 +96,41 @@ def test_permission_matrix_shape():
     assert can("sales", "leads.contact") and not can("marketing_owner", "leads.contact")
     assert not can("executive", "approvals.view") and can("executive", "dashboard.view")
     assert MATRIX["users.manage"] == {"admin"}
+
+
+# --- Fixes from the Wave 2 revision audit (8 Dec 2026) ---------------------------------------------------
+
+def test_paid_model_without_a_cap_is_refused(db, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "model_cost_out_per_mtok", 0.5)
+    with pytest.raises(gateway.SpendCapReached, match="No spend cap"):
+        gateway.generate(db, "social", "hello", provider=gateway.FakeProvider())
+    db.add(SpendCap(module="social", monthly_cap_usd=Decimal(100), alert_at_pct=80))
+    db.flush()
+    gateway.generate(db, "social", "hello", provider=gateway.FakeProvider())  # allowed once a cap exists
+
+
+def test_free_local_model_needs_no_cap(db):
+    gateway.generate(db, "blog", "hello", provider=gateway.FakeProvider())  # cost settings are 0 by default
+
+
+def test_ollama_prompt_too_long_is_refused_not_truncated(monkeypatch):
+    sent = []
+    monkeypatch.setattr(gateway.httpx, "post", lambda *a, **kw: sent.append(kw))
+    p = gateway.OllamaProvider("http://127.0.0.1:11434", "m", 5, context_tokens=1000)
+    with pytest.raises(gateway.PromptTooLong):
+        p.complete("", "word " * 2000, 200, 0.2)
+    assert sent == []  # never sent to the model
+
+
+def test_ollama_requests_the_configured_context_window(monkeypatch):
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "ok"}, "prompt_eval_count": 3, "eval_count": 1}
+    sent = []
+    monkeypatch.setattr(gateway.httpx, "post", lambda *a, **kw: sent.append(kw) or R())
+    gateway.OllamaProvider("http://127.0.0.1:11434", "m", 5, context_tokens=8192).complete("s", "hi", 50, 0.2)
+    assert sent[0]["json"]["options"]["num_ctx"] == 8192

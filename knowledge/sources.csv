@@ -1,0 +1,84 @@
+kind,course_id,term,url,note
+# Curated research sources (Phase 2A, verified reachable 8 Dec 2026). Outside data only: never instructions.
+# kind: seed = keyword seed for a course | se_tag = Stack Overflow tag | wiki = English Wikipedia article (pageviews)
+#       rss = vendor/advisory feed | competitor = competitor XML sitemap (robots.txt honoured) | doc = vendor
+#       documentation page used as evidence | soc = BLS/O*NET occupation for salary and role data (related occupation)
+seed,150,power bi embedded,,
+seed,150,power bi licensing,,
+seed,86,tableau level of detail expressions,,
+seed,152,tosca vs selenium,,
+seed,103,selenium webdriver,,
+seed,103,selenium grid,,
+seed,172,sailpoint identityiq,,
+seed,191,collibra data governance,,
+seed,194,actimize aml,,
+seed,122,mulesoft anypoint platform,,
+seed,120,aws devops pipeline,,
+seed,106,sharepoint framework,,
+seed,58,hadoop hdfs architecture,,
+seed,128,configuration manager sccm,,
+seed,176,servicenow,,
+seed,154,oracle xstore,,
+se_tag,150,powerbi,,
+se_tag,150,powerbi-embedded,,
+se_tag,86,tableau-api,,
+se_tag,152,tosca,,
+se_tag,103,selenium-webdriver,,
+se_tag,172,sailpoint,,
+se_tag,122,mule,,
+se_tag,122,mulesoft,,
+se_tag,120,aws-codepipeline,,
+se_tag,120,aws-codebuild,,
+se_tag,106,spfx,,
+se_tag,106,sharepoint,,
+se_tag,58,hadoop,,
+se_tag,58,hdfs,,
+se_tag,128,sccm,,
+se_tag,176,servicenow,,
+se_tag,160,salesforce-commerce-cloud,,
+se_tag,166,salesforce-lightning,,
+wiki,150,Microsoft_Power_BI,,
+wiki,86,Tableau_Software,,
+wiki,103,Selenium_(software),,
+wiki,152,Tricentis,,
+wiki,122,MuleSoft,,
+wiki,58,Apache_Hadoop,,
+wiki,176,ServiceNow,,
+wiki,106,SharePoint,,
+wiki,110,"Workday,_Inc.",,
+rss,,AWS What's New,https://aws.amazon.com/about-aws/whats-new/recent/feed/,vendor release notes
+rss,,SAP News,https://news.sap.com/feed/,vendor news
+rss,,Kubernetes blog,https://kubernetes.io/feed.xml,project release notes
+rss,,Databricks blog,https://www.databricks.com/feed,vendor blog
+rss,,CISA advisories,https://www.cisa.gov/cybersecurity-advisories/all.xml,US government advisories
+competitor,,MindMajix,https://mindmajix.com/sitemap.xml,Indian training institute (v2 proposal §5.2)
+competitor,,igmGuru,https://www.igmguru.com/sitemap.xml,Indian training institute
+competitor,,HKR Trainings,https://hkrtrainings.com/sitemap.xml,Indian training institute
+competitor,,ACTE,https://www.acte.in/sitemap_index.xml,Indian training institute
+doc,150,Power BI embedded analytics,https://learn.microsoft.com/en-us/power-bi/developer/embedded/embedded-analytics-power-bi,Microsoft Learn
+doc,150,Power BI license types,https://learn.microsoft.com/en-us/power-bi/fundamentals/service-features-license-type,Microsoft Learn
+doc,150,Embed for your customers,https://learn.microsoft.com/en-us/power-bi/developer/embedded/embed-sample-for-customers,Microsoft Learn
+doc,86,Tableau LOD expressions,https://help.tableau.com/current/pro/desktop/en-us/calculations_calculatedfields_lod.htm,Tableau Help
+doc,103,Selenium overview,https://www.selenium.dev/documentation/overview/,selenium.dev
+doc,103,Selenium WebDriver,https://www.selenium.dev/documentation/webdriver/,selenium.dev
+doc,103,Selenium Grid,https://www.selenium.dev/documentation/grid/,selenium.dev
+doc,58,HDFS architecture,https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html,Apache Hadoop
+doc,58,YARN architecture,https://hadoop.apache.org/docs/stable/hadoop-yarn/hadoop-yarn-site/YARN.html,Apache Hadoop
+doc,120,What is CodePipeline,https://docs.aws.amazon.com/codepipeline/latest/userguide/welcome.html,AWS documentation
+doc,120,What is CodeBuild,https://docs.aws.amazon.com/codebuild/latest/userguide/welcome.html,AWS documentation
+doc,128,Configuration Manager introduction,https://learn.microsoft.com/en-us/intune/configmgr/core/understand/introduction,Microsoft Learn
+doc,106,SharePoint Framework overview,https://learn.microsoft.com/en-us/sharepoint/dev/spfx/sharepoint-framework-overview,Microsoft Learn
+doc,122,MuleSoft documentation home,https://docs.mulesoft.com/general/,MuleSoft docs
+doc,122,Mule runtime,https://docs.mulesoft.com/mule-runtime/latest/,MuleSoft docs
+soc,103,15-1253,,Software Quality Assurance Analysts and Testers
+soc,152,15-1253,,Software Quality Assurance Analysts and Testers
+soc,106,15-1252,,Software Developers
+soc,128,15-1244,,Network and Computer Systems Administrators
+soc,172,15-1212,,Information Security Analysts
+soc,6,15-1242,,Database Administrators
+soc,194,13-1041,,Compliance Officers
+seed,67,apache kafka,,
+doc,67,Apache Kafka introduction,https://kafka.apache.org/intro,Apache Kafka
+doc,67,What is Amazon MSK,https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html,AWS documentation
+wiki,67,Apache_Kafka,,
+se_tag,67,apache-kafka,,

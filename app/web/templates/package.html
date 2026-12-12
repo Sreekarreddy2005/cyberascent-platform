@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Article package{% endblock %}
+{% block heading %}Article package (Gate 2){% endblock %}
+{% block question %}Is this exact article, with these images and this time, right to publish?{% endblock %}
+{% block headside %}<a class="btn" href="/approvals?status={{ item.status }}">← Approvals</a>{% endblock %}
+{% block content %}
+{% set m = v.meta %}
+{% set decide = can('approvals.decide') %}
+{% set failed = v.checks|selectattr('ok', 'false')|list %}
+{% set vfailed = m.get('validation', [])|rejectattr('ok')|list %}
+
+<div class="pkghead card">
+  <div class="row">
+    <span class="status st-{{ item.status }}">{{ item.status }}</span>
+    <span class="muted">version {{ v.version_no }} · {{ m.get('timing', 'evergreen')|capitalize }} · keyword <strong>{{ m.get('keyword') }}</strong></span>
+  </div>
+  <div class="row topgap">
+    <div><div class="minihead">Publish time</div><strong>{{ slot }}</strong>
+      {% if item.status == 'pending' %}<div class="muted small">Approving binds this time. Next free slot: {{ next_slot }}</div>{% endif %}</div>
+  </div>
+  {% if failed and item.status == 'pending' %}
+  <div class="needs topgap"><strong>Needs your review.</strong> {{ failed|length }} brand or compliance rule{{ 's' if failed|length > 1 }} failed. Edit the text to check again.</div>
+  {% endif %}
+  {% if decide %}
+  <footer class="actions">
+    {% if item.status != 'published' %}
+      <form method="post" action="/approvals/{{ item.id }}/preview" target="_blank"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn" title="Saves this version as a draft on the website and opens its private preview link">Preview on website ↗</button></form>
+    {% endif %}
+    {% if item.status == 'pending' %}
+      <form method="post" action="/approvals/{{ item.id }}/approve"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
+        <button class="btn primary" {{ 'disabled title="Fix the failed rule first"'|safe if failed }} data-confirm="Approve version {{ v.version_no }} to publish {{ slot }}?">Approve version {{ v.version_no }} for {{ slot }}</button></form>
+      <details class="pop"><summary class="btn">Change time</summary>
+        <form method="post" action="/approvals/{{ item.id }}/schedule" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <label>Date (US Eastern)<input type="date" name="date_et" value="{{ et_date }}" required></label>
+          <label>Time (ET)<input type="time" name="time_et" value="{{ et_time }}" required></label>
+          <button class="btn">Save time</button>
+          <span class="muted small">Weekdays only, not on US federal holidays, at least 48 hours from another post, within the weekly cadence.</span>
+        </form></details>
+      <details class="pop"><summary class="btn">Edit text</summary>
+        <form method="post" action="/approvals/{{ item.id }}/edit" class="stack editform"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <label>Title<input name="title" value="{{ v.title }}" maxlength="300" required></label>
+          <label>Article (Markdown)<textarea name="body" rows="22" required>{{ v.body }}</textarea></label>
+          <div class="row"><button class="btn primary">Save and check again</button><span class="muted">Saving creates version {{ v.version_no + 1 }}; links and rules are checked again.</span></div>
+        </form></details>
+      <details class="pop"><summary class="btn">Reject</summary>
+        <form method="post" action="/approvals/{{ item.id }}/reject" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
+          <fieldset><legend>Why reject?</legend>
+          {% for code, label in reasons.items() %}<label class="radio"><input type="radio" name="reason" value="{{ code }}" required> {{ label }}</label>{% endfor %}</fieldset>
+          <label>Note for the agent <span class="muted">(optional)</span><textarea name="note" rows="2"></textarea></label>
+          <button class="btn danger">Reject</button>
+        </form></details>
+      <form method="post" action="/approvals/{{ item.id }}/regenerate"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn" data-confirm="Draft this article again from the same topic? The new draft becomes version {{ v.version_no + 1 }} for review.">Regenerate</button></form>
+    {% elif item.status == 'approved' %}
+      <span class="muted">Approved. It publishes automatically at {{ slot }}, and only this version.</span>
+      <form method="post" action="/approvals/{{ item.id }}/reopen"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Reopen</button></form>
+    {% elif item.status == 'published' %}
+      <form method="post" action="/approvals/{{ item.id }}/unpublish"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn danger" data-confirm="Return this post to draft on the website? It stops being public; nothing is deleted.">Unpublish</button></form>
+    {% elif item.status == 'rejected' %}
+      <form method="post" action="/approvals/{{ item.id }}/reopen"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Reopen</button></form>
+      <form method="post" action="/approvals/{{ item.id }}/regenerate"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn" data-confirm="Draft this article again from the same topic? The new draft becomes version {{ v.version_no + 1 }} for review.">Regenerate</button></form>
+    {% elif item.status == 'withdrawn' %}
+      <span class="muted">Withdrawn: back to draft on the website.</span>
+      <form method="post" action="/approvals/{{ item.id }}/regenerate"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn" data-confirm="Draft this article again from the same topic? The new draft becomes version {{ v.version_no + 1 }} for review.">Regenerate</button></form>
+    {% endif %}
+  </footer>
+  {% endif %}
+</div>
+
+{% if published %}
+<section class="card">
+  <div class="chead"><div><h2>Publish result</h2><p class="sub">Checked on the website straight after publishing.</p></div></div>
+  <p>{% if published.get('url') %}<a href="{{ published.url }}" rel="noopener noreferrer" target="_blank">{{ published.url }}</a>{% endif %}
+    <span class="tag {{ 'ok' if published.get('verified') else 'bad' }}">{{ 'Verified' if published.get('verified') else 'Verification failed' }}</span></p>
+  <ul class="checks small">{% for k, ok in published.get('checks', {}).items() %}
+    <li class="{{ 'ok' if ok else 'bad' }}"><span class="sym" aria-hidden="true">{{ '✓' if ok else '!' }}</span><span>{{ k|replace('_', ' ') }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<div class="pkg">
+  <section class="card article">
+    <div class="minihead">Article preview (the exact HTML that will be sent)</div>
+    <h1 class="atitle">{{ v.title }}</h1>
+    <div class="muted small">By {{ m.get('author') }}</div>
+    {% for img in m.get('images', []) if img.name == 'featured' %}
+      <img class="feat" src="/media/{{ item.external_ref }}/featured.png" width="{{ img.width }}" height="{{ img.height }}" alt="{{ img.alt }}">
+    {% endfor %}
+    <div class="prose">{{ html }}</div>
+  </section>
+
+  <aside>
+    <section class="card">
+      <div class="minihead">Search result preview</div>
+      <div class="serp-t">{{ m.get('meta_title') }}</div>
+      <div class="serp-u">www.cyberascent.com › blog-details › {{ m.get('slug') }}</div>
+      <div class="serp-d">{{ m.get('meta_description') }}</div>
+      <dl class="kv small topgap">
+        <dt>Slug</dt><dd><code>{{ m.get('slug') }}</code></dd>
+        <dt>Canonical</dt><dd class="brk">{{ m.get('canonical_url') }}</dd>
+        <dt>Title length</dt><dd>{{ m.get('meta_title', '')|length }} characters</dd>
+        <dt>Description</dt><dd>{{ m.get('meta_description', '')|length }} characters</dd>
+        {% if m.get('brief', {}).get('reader') %}<dt>Written for</dt><dd>{{ m.brief.reader }}</dd>{% endif %}
+        {% if m.get('template') %}<dt>Template</dt><dd>{{ m.template.name }}</dd>{% endif %}
+        {% if m.get('tags') %}<dt>Tags</dt><dd>{{ m.tags|join(', ') }} <span class="muted">(internal: the website has no tags)</span></dd>{% endif %}
+        {% if m.get('courses') %}<dt>Courses</dt><dd>{% for c in m.courses %}<a href="{{ c.page_url }}" target="_blank" rel="noopener noreferrer">{{ c.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
+        {% if m.get('question') %}<dt>Closing question</dt><dd>{{ m.question }}</dd>{% endif %}
+        {% if m.get('word_count') %}<dt>Length</dt><dd>{{ m.word_count }} words</dd>{% endif %}
+      </dl>
+    </section>
+
+    {% set run = m.get('run', {}) %}
+    {% if run %}
+    <section class="card">
+      <div class="minihead">How it was made</div>
+      <dl class="kv small">
+        <dt>Mode</dt><dd>{{ 'One focused request + batched checks' if run.get('mode') == 'single' else 'Section by section' }}</dd>
+        <dt>Time</dt><dd>{{ (run.get('seconds', 0) / 60)|round(1) }} minutes, {{ run.get('model_calls', '–') }} model calls</dd>
+        <dt>Tokens</dt><dd>{{ '{:,}'.format(run.get('tokens_in', 0)) }} in · {{ '{:,}'.format(run.get('tokens_out', 0)) }} out</dd>
+        <dt>Models</dt><dd>{% for k, v_ in run.get('models', {}).items() %}{{ k }}: {{ v_ }}{{ ' · ' if not loop.last }}{% endfor %}</dd>
+        <dt>Cost</dt><dd>$0 (local models)</dd>
+      </dl>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="minihead">Brand and compliance rules</div>
+      <ul class="checks small">{% for c in v.checks %}
+        <li class="{{ 'ok' if c.ok else 'bad' }}"><span class="sym" aria-hidden="true">{{ '✓' if c.ok else '!' }}</span><span>{{ c.rule }}<br><span class="muted">{{ c.note }}</span></span></li>{% endfor %}</ul>
+      <div class="minihead topgap">Quality, SEO and link checks{% if vfailed %} <span class="tag bad">{{ vfailed|length }} to look at</span>{% endif %}</div>
+      <ul class="checks small">{% for c in m.get('validation', []) %}
+        <li class="{{ 'ok' if c.ok else 'bad' }}"><span class="sym" aria-hidden="true">{{ '✓' if c.ok else '!' }}</span><span>{{ c.rule }}{% if c.severity == 'warn' and not c.ok %} <span class="muted">(advisory)</span>{% endif %}<br><span class="muted">{{ c.note }}</span></span></li>{% endfor %}</ul>
+    </section>
+
+    {% set cr = m.get('claim_report', {}) %}
+    <section class="card">
+      <div class="minihead">Fact check</div>
+      {% if cr.get('material') is not none %}
+      <p class="small">{{ cr.get('material', 0) }} factual sentences checked against the sources by the verifier model, {{ cr.get('general', 0) }} general sentences (hooks, examples, advice, questions) by rules: {{ cr.get('repaired', 0) }} rewritten, {{ cr.get('removed', 0) }} removed as unsupported. Readers see natural links and a short further-reading list instead of numbered citations.</p>
+      {% else %}
+      <p class="small">{{ cr.get('checked', 0) }} sentences checked against the sources: {{ cr.get('repaired', 0) }} rewritten, {{ cr.get('removed', 0) }} removed as unsupported.</p>
+      {% endif %}
+      {% if cr.get('removed_sentences') %}
+      <details><summary class="small">Removed sentences ({{ cr.removed_sentences|length }})</summary>
+        <ul class="hist small">{% for s in cr.removed_sentences %}<li>{{ s }}</li>{% endfor %}</ul></details>
+      {% endif %}
+      <div class="minihead topgap">Sources</div>
+      <ol class="hist small">{% for s in m.get('sources', []) %}
+        <li><a href="{{ s.url }}" rel="noopener noreferrer nofollow" target="_blank">{{ s.title }}</a><br><span class="muted">{{ s.publisher }} · {{ s.kind|replace('_', ' ') }} · accessed {{ s.accessed }}</span></li>{% endfor %}</ol>
+    </section>
+
+    <section class="card">
+      <div class="minihead">Images</div>
+      {% for img in m.get('images', []) %}
+      <figure class="thumb"><img src="/media/{{ item.external_ref }}/{{ img.name }}.png" alt="{{ img.alt }}" loading="lazy">
+        <figcaption class="small"><strong>{{ img.name|capitalize }}</strong> · {{ img.width }}×{{ img.height }} · {{ (img.bytes / 1024)|round|int }} KB<br><span class="muted">Alt: {{ img.alt }}</span></figcaption></figure>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <details><summary class="minihead">Structured data (JSON-LD)</summary><pre class="ld">{{ ld }}</pre></details>
+    </section>
+  </aside>
+</div>
+{% endblock %}

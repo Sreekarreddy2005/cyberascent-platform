@@ -5,10 +5,16 @@ x-app: &app
   build: .
   env_file: [{ path: .env, required: false }]
   environment:
-    CA_DATABASE_URL: postgresql+psycopg://ca:ca@db:5432/ca_platform
+    # Web and worker use the least-privilege role (migration 0003); only `migrate` uses the owner role.
+    CA_DATABASE_URL: postgresql+psycopg://ca_app:${CA_APP_DB_PASSWORD:?set CA_APP_DB_PASSWORD in .env}@db:5432/ca_platform
     CA_OLLAMA_URL: http://host.docker.internal:11434
+    CA_WEBSITE_API_URL: http://host.docker.internal:8080
+    CA_TOTP_KEY_FILE: /srv/secrets/totp-keys.json
+    CA_WEBSITE_KEY_FILE: /srv/secrets/website-api.json
+    CA_GOOGLE_KEY_FILE: /srv/secrets/google-service-account.json
   volumes:
     - ./secrets:/srv/secrets:ro
+    - ./data/media:/srv/data/media  # generated featured images and diagrams (worker writes, web previews)
   depends_on:
     db: { condition: service_healthy }
   restart: unless-stopped
@@ -31,6 +37,9 @@ services:
 
   migrate:
     <<: *app
+    environment:
+      CA_DATABASE_URL: postgresql+psycopg://ca:ca@db:5432/ca_platform
+      CA_APP_DB_PASSWORD: ${CA_APP_DB_PASSWORD:?set CA_APP_DB_PASSWORD in .env}
     command: ["alembic", "upgrade", "head"]
     restart: "no"
 

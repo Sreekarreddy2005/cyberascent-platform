@@ -14,13 +14,13 @@
 </section>
 {% endif %}
 <section class="card">
-  <div class="chead"><div><h2>This month against the caps</h2><p class="sub">Spend in ₹ per module. The bar fills toward the cap; the tick marks the alert threshold.</p></div></div>
+  <div class="chead"><div><h2>This month against the caps</h2><p class="sub">Spend in US dollars per module (model providers bill in USD). The bar fills toward the cap; the tick marks the alert threshold.</p></div></div>
   <div class="caps">
   {% for m in per_module %}
     <div class="caprow {{ 'total' if m.module == '_total' }}">
       <div class="capname">{{ 'All modules' if m.module == '_total' else m.module|capitalize }}<span class="muted">{{ m.calls }} calls</span></div>
       <div class="capbar" data-spent="{{ m.spent }}" data-cap="{{ m.cap if m.cap is not none else '' }}" data-alert="{{ m.alert_pct or '' }}"><span class="fill"></span><span class="tick"></span></div>
-      <div class="capval">₹{{ '%.2f'|format(m.spent) }} <span class="muted">{% if m.cap is not none %}of ₹{{ '%.0f'|format(m.cap) }}{% else %}no cap{% endif %}</span></div>
+      <div class="capval">${{ '%.4f'|format(m.spent) }} <span class="muted">{% if m.cap is not none %}of ${{ '%.2f'|format(m.cap) }}{% else %}no cap{% endif %}</span></div>
     </div>
   {% endfor %}
   </div>
@@ -28,7 +28,7 @@
   <form method="post" action="/usage/caps" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Module <select name="module">{% for m in MODULES %}<option value="{{ m }}">{{ 'All modules' if m == '_total' else m }}</option>{% endfor %}</select></label>
-    <label>Monthly cap (₹) <input name="cap" inputmode="decimal" required size="8"></label>
+    <label>Monthly cap (US$) <input name="cap" inputmode="decimal" required size="8"></label>
     <label>Alert at % <input name="alert_pct" type="number" min="1" max="100" value="80"></label>
     <button class="btn">Save cap</button>
   </form>
@@ -40,7 +40,7 @@
 </section>
 <section class="card">
   <div class="chead"><div><h2>Latest calls</h2></div></div>
-  <table class="rank"><thead><tr><th>When</th><th>Module</th><th>Model</th><th class="n">Tokens in/out</th><th class="n">ms</th><th class="n">₹</th><th>Result</th></tr></thead>
-  <tbody>{% for u in recent %}<tr><td>{{ u.at|ist }}</td><td>{{ u.module }}</td><td><code>{{ u.model }}</code></td><td class="n">{{ u.tokens_in }} / {{ u.tokens_out }}</td><td class="n">{{ u.latency_ms }}</td><td class="n">{{ '%.4f'|format(u.cost_inr) }}</td><td>{% if u.ok %}<span class="tag ok">ok</span>{% else %}<span class="tag bad" title="{{ u.error }}">failed</span>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">No model calls yet.</td></tr>{% endfor %}</tbody></table>
+  <table class="rank"><thead><tr><th>When</th><th>Module</th><th>Model</th><th class="n">Tokens in/out</th><th class="n">ms</th><th class="n">US$</th><th>Result</th></tr></thead>
+  <tbody>{% for u in recent %}<tr><td>{{ u.at|ist }}</td><td>{{ u.module }}</td><td><code>{{ u.model }}</code></td><td class="n">{{ u.tokens_in }} / {{ u.tokens_out }}</td><td class="n">{{ u.latency_ms }}</td><td class="n">{{ '%.4f'|format(u.cost_usd) }}</td><td>{% if u.ok %}<span class="tag ok">ok</span>{% else %}<span class="tag bad" title="{{ u.error }}">failed</span>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">No model calls yet.</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endblock %}

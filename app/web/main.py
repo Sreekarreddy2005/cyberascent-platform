@@ -16,14 +16,49 @@ from sqlalchemy.orm import Session
 from app import analytics, approvals, audit, gateway
 from app.config import get_settings
 from app.jobs import queue
-from app.knowledge.loader import COURSE_COLUMNS, CLAIM_COLUMNS, BRAND_COLUMNS, LOADERS, LoadError
-from app.models import (ROLES, Alert, AuditLog, BrandSetting, Claim, ContentItem, ContentVersion, Course, Job,
-                        ModelUsage, SpendCap, User)
+from app.knowledge.loader import BRAND_COLUMNS, CLAIM_COLUMNS, COURSE_COLUMNS, LOADERS, LoadError
+from app.models import (
+    ROLES,
+    Alert,
+    AuditLog,
+    BrandSetting,
+    Claim,
+    ContentItem,
+    ContentVersion,
+    Course,
+    Job,
+    ModelUsage,
+    SpendCap,
+    User,
+)
 from app.permissions import can
-from app.security import (authenticate, create_session, end_all_sessions, end_session, hash_password,
-                          new_totp_secret, totp_uri, utcnow, verify_totp)
-from app.web.auth import COOKIE, PRE_CSRF, Ctx, Forbidden, Redirect, check_csrf, client_ip, current_session, \
-    get_db, require
+from app.security import (
+    authenticate,
+    create_session,
+    end_all_sessions,
+    end_session,
+    get_totp_secret,
+    hash_password,
+    ip_throttled,
+    new_totp_secret,
+    record_ip_failure,
+    set_totp_secret,
+    totp_uri,
+    utcnow,
+    verify_totp,
+)
+from app.web.auth import (
+    COOKIE,
+    PRE_CSRF,
+    Ctx,
+    Forbidden,
+    Redirect,
+    check_csrf,
+    client_ip,
+    current_session,
+    get_db,
+    require,
+)
 
 HERE = Path(__file__).parent
 app = FastAPI(title="CyberAscent Portal", docs_url=None, redoc_url=None, openapi_url=None)
@@ -37,6 +72,8 @@ CHANNEL_LABELS = {"linkedin": "LinkedIn", "instagram": "Instagram", "facebook": 
 NAV = [
     ("overview", "Overview", "dashboard.view"),
     ("search", "Search visibility", "search.view"),
+    ("calendar", "Editorial calendar", "approvals.view"),
+    ("topics", "Topics (Gate 1)", "approvals.view"),
     ("approvals", "Approvals", "approvals.view"),
     ("knowledge", "Knowledge base", "knowledge.view"),
     ("usage", "AI usage & spend", "usage.view"),
@@ -219,7 +256,8 @@ def login_page(request: Request, error: str | None = None):
 ERRORS = {"invalid": "Email or password is not right.",
           "locked": "Too many attempts. This account is locked for 15 minutes.",
           "expired": "This account's access period has ended. Ask an admin.",
-          "csrf": "The sign-in form expired. Please try again."}
+          "csrf": "The sign-in form expired. Please try again.",
+          "throttled": "Too many failed sign-ins from this network. Wait 15 minutes and try again."}
 
 
 @app.post("/login")
@@ -228,8 +266,12 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), p
     cookie = request.cookies.get(PRE_CSRF, "")
     if not cookie or not secrets.compare_digest(cookie, pre_csrf):
         return RedirectResponse("/login?error=csrf", status_code=303)
+    if ip_throttled(db, client_ip(request)):
+        audit.record(db, "auth.throttled", actor="anonymous", detail={"email": email[:254]}, ip=client_ip(request))
+        return RedirectResponse("/login?error=throttled", status_code=303)
     user, reason = authenticate(db, email, password)
     if user is None:
+        record_ip_failure(db, client_ip(request))
         audit.record(db, "auth.login_failed", actor="anonymous", detail={"email": email[:254], "reason": reason},
                      ip=client_ip(request))
         return RedirectResponse(f"/login?error={reason}", status_code=303)
@@ -250,10 +292,10 @@ def setup_2fa_page(request: Request, error: str | None = None, sess=Depends(curr
     if user.totp_enabled:
         return RedirectResponse("/login/2fa", status_code=303)
     if not user.totp_secret:
-        user.totp_secret = new_totp_secret()
+        set_totp_secret(user, new_totp_secret())
     qr = segno.make(totp_uri(user), error="m").svg_data_uri(scale=5, border=2)
     return templates.TemplateResponse(request, "setup_2fa.html", {
-        "qr": qr, "secret": user.totp_secret, "csrf": sess.csrf_token, "error": error, "user": None, "nav": []})
+        "qr": qr, "secret": get_totp_secret(user), "csrf": sess.csrf_token, "error": error, "user": None, "nav": []})
 
 
 @app.post("/setup-2fa")
@@ -263,7 +305,10 @@ def setup_2fa(request: Request, code: str = Form(...), csrf: str = Form(""), ses
         return RedirectResponse("/login", status_code=303)
     if not secrets.compare_digest(csrf, sess.csrf_token):
         raise Forbidden()
+    if ip_throttled(db, client_ip(request)):
+        return RedirectResponse("/login?error=throttled", status_code=303)
     if not verify_totp(sess.user, code):
+        record_ip_failure(db, client_ip(request))
         return RedirectResponse("/setup-2fa?error=1", status_code=303)
     sess.user.totp_enabled = True
     sess.mfa_passed = True
@@ -286,7 +331,11 @@ def twofa(request: Request, code: str = Form(...), csrf: str = Form(""), sess=De
         return RedirectResponse("/login", status_code=303)
     if not secrets.compare_digest(csrf, sess.csrf_token):
         raise Forbidden()
+    if ip_throttled(db, client_ip(request)):
+        end_session(db, request.cookies.get(COOKIE))
+        return RedirectResponse("/login?error=throttled", status_code=303)
     if not verify_totp(sess.user, code):
+        record_ip_failure(db, client_ip(request))
         sess.user.failed_logins += 1
         audit.record(db, "auth.2fa_failed", user=sess.user, ip=client_ip(request))
         if sess.user.failed_logins >= get_settings().login_max_failures:
@@ -393,8 +442,17 @@ def _decide(fn, ctx: Ctx, request: Request, msg: str):
 def approve(item_id: int, request: Request, version_id: int = Form(...), csrf: str = Form(""),
             ctx: Ctx = Depends(require("approvals.decide"))):
     check_csrf(ctx, csrf)
-    return _decide(lambda: approvals.approve(ctx.db, item_id, version_id, ctx.user, ctx.ip), ctx, request,
-                   "Approved. It will publish at its scheduled time.")
+
+    def do():
+        item = approvals.approve(ctx.db, item_id, version_id, ctx.user, ctx.ip)
+        opened = ctx.db.scalar(select(AuditLog.at).where(AuditLog.action == "package.opened",
+                                                         AuditLog.entity_id == str(item_id),
+                                                         AuditLog.actor_id == ctx.user.id)
+                               .order_by(AuditLog.id.desc()).limit(1))
+        if opened:  # review time per package (acceptance criterion)
+            audit.record(ctx.db, "approval.review_time", user=ctx.user, entity_type="content", entity_id=item.id,
+                         detail={"seconds": int((utcnow() - opened).total_seconds())}, ip=ctx.ip)
+    return _decide(do, ctx, request, "Approved. It will publish at its scheduled time.")
 
 
 @app.post("/approvals/{item_id}/reject")
@@ -419,10 +477,27 @@ def edit(item_id: int, request: Request, title: str = Form(...), body: str = For
     if item is None:
         return _back(request, "/approvals", "Item not found", "error")
     v = item.current_version
+    meta = dict(v.meta) if v else {}
+    if meta.get("type") == "blog_package":  # the published HTML always comes from the approved text
+        from app.blog import render as blog_render
+        from app.blog import validators as blog_validators
+        from app.blog.pipeline import site_urls
+        allowed = {src["url"] for src in meta.get("sources", [])} | site_urls(ctx.db)
+        links = blog_validators.link_checks(body, allowed_urls=allowed, course_urls=set(
+            ctx.db.scalars(select(Course.page_url).where(Course.review_status == "REVIEW"))),
+            media_prefix="/uploaded/blogs/ca-media-")
+        if not links[0]["ok"]:
+            return _back(request, "/approvals", "Not saved: " + links[0]["note"], "error")
+        chars = blog_validators.storable_check(title=title, body=body)
+        if not chars["ok"]:
+            return _back(request, "/approvals", "Not saved: the website cannot store these characters yet: "
+                         + chars["note"], "error")
+        meta["html"] = blog_render.to_html(body.strip())
+        meta["edited_by"] = ctx.user.email
     try:
         with ctx.db.begin_nested():
             approvals.submit(ctx.db, external_ref=item.external_ref, module=item.module, kind=item.kind,
-                             channel=item.channel, title=title.strip(), body=body.strip(), meta=v.meta if v else {},
+                             channel=item.channel, title=title.strip(), body=body.strip(), meta=meta,
                              author=ctx.user.email, user=ctx.user)
     except approvals.ApprovalError as e:
         return _back(request, "/approvals", str(e), "error")
@@ -448,6 +523,295 @@ def batch(request: Request, pairs: list[str] = Form([]), csrf: str = Form(""),
     return _back(request, "/approvals", msg)
 
 
+# --- Blog agent: Gate 1 (topics), Gate 2 (package), media, schedule, unpublish, cadence ------------------
+
+def _topics_back(request: Request, msg: str, kind: str = "ok"):
+    return _back(request, "/topics", msg, kind)
+
+
+@app.get("/topics", response_class=HTMLResponse)
+def topics_page(request: Request, status: str = "proposed", ctx: Ctx = Depends(require("approvals.view"))):
+    from app.blog import cadence, schedule
+    from app.models import CollectorRun, Topic
+    status = status if status in ("proposed", "approved", "drafted", "failed", "rejected", "all") else "proposed"
+    q = select(Topic).order_by(Topic.created_at.desc(), Topic.score.desc()).limit(60)
+    if status == "drafted":
+        q = q.where(Topic.status.in_(("drafting", "drafted")))
+    elif status != "all":
+        q = q.where(Topic.status == status)
+    topics = ctx.db.scalars(q).all()
+    counts = dict(ctx.db.execute(select(Topic.status, func.count()).group_by(Topic.status)).all())
+    latest = {}
+    for r in ctx.db.scalars(select(CollectorRun).where(CollectorRun.source != "evidence")
+                            .order_by(CollectorRun.id.desc()).limit(80)):
+        latest.setdefault(r.source, r)
+    return render(ctx, request, "topics.html", "topics", topics=topics, status=status, counts=counts,
+                  runs=sorted(latest.values(), key=lambda r: r.source), fmt_slot=schedule.fmt_et_pt,
+                  parse_dt=datetime.fromisoformat, rec=cadence.recommend(ctx.db),
+                  per_week=schedule.posts_per_week(ctx.db))
+
+
+@app.post("/topics/{topic_id}/{decision}")
+def topic_decide(topic_id: int, decision: str, request: Request, csrf: str = Form(""), reason: str = Form(""),
+                 title: str = Form(""), ctx: Ctx = Depends(require("approvals.decide"))):
+    from app.research import topics as T
+    check_csrf(ctx, csrf)
+    if decision not in ("approve", "reject", "retry"):
+        return _topics_back(request, "Unknown action", "error")
+    try:
+        with ctx.db.begin_nested():
+            if decision == "retry":
+                T.retry(ctx.db, topic_id, ctx.user, ip=ctx.ip)
+            else:
+                T.decide(ctx.db, topic_id, ctx.user, decision, reason=reason or None, title=title or None,
+                         ip=ctx.ip)
+    except T.TopicError as e:
+        return _topics_back(request, str(e), "error")
+    if decision == "retry":
+        return _topics_back(request, "Drafting again. The package appears in Approvals when it passes every check.")
+    return _topics_back(request, "Approved: the agent will research and draft it, then it appears in Approvals."
+                        if decision == "approve" else "Rejected. The reason is recorded.")
+
+
+@app.post("/topics-batch/approve")
+def topics_batch(request: Request, ids: list[int] = Form([]), csrf: str = Form(""),
+                 ctx: Ctx = Depends(require("approvals.decide"))):
+    from app.research import topics as T
+    check_csrf(ctx, csrf)
+    done, skipped = 0, 0
+    for i in ids:
+        try:
+            with ctx.db.begin_nested():
+                T.decide(ctx.db, i, ctx.user, "approve", ip=ctx.ip)
+            done += 1
+        except T.TopicError:
+            skipped += 1
+    return _topics_back(request, f"Approved {done} topic(s)." + (f" Skipped {skipped}." if skipped else ""))
+
+
+@app.post("/topics-propose")
+def topics_propose(request: Request, csrf: str = Form(""), ctx: Ctx = Depends(require("approvals.decide"))):
+    check_csrf(ctx, csrf)
+    now = utcnow()
+    key = f"research:{now:%Y%m%d%H}:{now.minute // 15}"  # guards double clicks, not real re-runs
+    job, created = queue.enqueue_once(ctx.db, "research.weekly", key, {"propose": 6}, max_attempts=2)
+    if not created and job.status in ("succeeded", "dead"):
+        return _topics_back(request, "Research already ran in the last few minutes; its topics are below. "
+                                     "You can run it again in a quarter of an hour.", "error")
+    if not created:
+        return _topics_back(request, "Research is already queued or running. New topic cards appear here when "
+                                     "it finishes.")
+    audit.record(ctx.db, "topics.requested", user=ctx.user, ip=ctx.ip)
+    return _topics_back(request, "Research queued. New topic cards appear here when it finishes.")
+
+
+@app.post("/settings/cadence")
+def set_cadence(request: Request, per_week: int = Form(...), csrf: str = Form(""),
+                ctx: Ctx = Depends(require("approvals.decide"))):
+    from app.blog import schedule
+    from app.models import PlatformSetting
+    check_csrf(ctx, csrf)
+    if not 1 <= per_week <= 3:
+        return _topics_back(request, "Choose between 1 and 3 posts a week", "error")
+    row = ctx.db.get(PlatformSetting, schedule.CADENCE_KEY) or PlatformSetting(key=schedule.CADENCE_KEY)
+    before = (row.value or {}).get("posts_per_week") if row.value else None
+    row.value, row.updated_by, row.updated_at = {"posts_per_week": per_week}, ctx.user.email, utcnow()
+    ctx.db.merge(row)
+    audit.record(ctx.db, "settings.cadence", user=ctx.user, detail={"from": before, "to": per_week}, ip=ctx.ip)
+    return _topics_back(request, f"Cadence set to {per_week} post(s) a week.")
+
+
+@app.get("/calendar", response_class=HTMLResponse)
+def calendar_page(request: Request, week: str = "", view: str = "week",
+                  ctx: Ctx = Depends(require("approvals.view"))):
+    """The weekly editorial calendar: a view over topics (planned slot) and content items (scheduled time)."""
+    from datetime import date as _date
+    from datetime import timedelta
+
+    from app.blog import plan, schedule
+    from app.blog import templates as tpls
+    today = utcnow().astimezone(schedule.tz()).date()
+    try:
+        start = plan.week_start(_date.fromisoformat(week)) if week else plan.week_start(today)
+    except ValueError:
+        start = plan.week_start(today)
+    rows = plan.entries(ctx.db, start)
+    days = [start + timedelta(days=i) for i in range(7)]
+    by_day = {d: [e for e in rows if e["when"].astimezone(schedule.tz()).date() == d] for d in days}
+    counts = {k: sum(1 for e in rows if e["status"] == k) for k in plan.STATUS_ORDER}
+    planned = [e["topic"] for e in rows if e["status"] == "Planned" and e["topic"] is not None]
+    ready = [e for e in rows if e["status"] == "Ready for review"]
+    plan_job = ctx.db.scalar(select(Job).where(Job.kind == "blog.weekly_plan").order_by(Job.id.desc()).limit(1))
+    return render(ctx, request, "calendar.html", "calendar", rows=rows, days=days, by_day=by_day, start=start,
+                  prev=start - timedelta(days=7), nxt=start + timedelta(days=7), today=today, counts=counts,
+                  planned=planned, ready=ready, per_week=schedule.posts_per_week(ctx.db), view=view,
+                  tz=schedule.tz(), statuses=plan.STATUS_ORDER, plan_job=plan_job, templates=tpls.library(),
+                  is_next=start == plan.next_week_start())
+
+
+@app.post("/calendar/plan")
+def calendar_plan(request: Request, week: str = Form(...), csrf: str = Form(""),
+                  ctx: Ctx = Depends(require("approvals.decide"))):
+    """Queue the weekly plan for the week shown (research + topics for its free slots). Double clicks are
+    absorbed by the business key; a finished plan can be topped up a quarter of an hour later."""
+    from datetime import date as _date
+
+    from app.blog import plan
+    check_csrf(ctx, csrf)
+    try:
+        start = plan.week_start(_date.fromisoformat(week))
+    except ValueError:
+        return _back(request, "/calendar", "Unknown week", "error")
+    now = utcnow()
+    _job, created = queue.enqueue_once(ctx.db, "blog.weekly_plan",
+                                       f"weekly_plan:{start:%G-W%V}:{now:%Y%m%d%H}{now.minute // 15}",
+                                       {"week": start.isoformat()}, max_attempts=2)
+    back = f"/calendar?week={start.isoformat()}"
+    if not created:
+        return _back(request, back, "The plan for this week is already queued or ran a few minutes ago.", "error")
+    audit.record(ctx.db, "calendar.plan_requested", user=ctx.user, detail={"week": f"{start:%G-W%V}"}, ip=ctx.ip)
+    return _back(request, back, "Planning queued: the agent researches US demand and proposes this week's topics "
+                                "for its free slots. They appear here as Planned in a few minutes.")
+
+
+@app.post("/settings/templates")
+def set_templates(request: Request, enabled: list[str] = Form([]), csrf: str = Form(""),
+                  ctx: Ctx = Depends(require("approvals.decide"))):
+    from app.blog import templates as tpls
+    from app.models import PlatformSetting
+    check_csrf(ctx, csrf)
+    ids = [t["id"] for t in tpls.library()]
+    on = [i for i in enabled if i in ids]
+    if not on:
+        return _back(request, "/knowledge#templates", "Keep at least one template switched on", "error")
+    off = [i for i in ids if i not in on]
+    row = ctx.db.get(PlatformSetting, tpls.SETTING_KEY) or PlatformSetting(key=tpls.SETTING_KEY)
+    before = (row.value or {}).get("disabled") if row.value else []
+    row.value, row.updated_by, row.updated_at = {"disabled": off}, ctx.user.email, utcnow()
+    ctx.db.merge(row)
+    audit.record(ctx.db, "settings.templates", user=ctx.user, detail={"from": before, "disabled": off}, ip=ctx.ip)
+    return _back(request, "/knowledge#templates", f"Saved: {len(on)} template(s) on.")
+
+
+def _preview_html(item: ContentItem) -> str:
+    """The approved HTML with website media paths pointed at the portal's authenticated media route."""
+    v = item.current_version
+    html = v.meta.get("html", "")
+    for img in v.meta.get("images", []):
+        html = html.replace(img["path"], f"/media/{item.external_ref}/{img['name']}.png")
+    return html
+
+
+@app.get("/approvals/{item_id}/package", response_class=HTMLResponse)
+def package_page(item_id: int, request: Request, ctx: Ctx = Depends(require("approvals.view"))):
+    from markupsafe import Markup
+
+    from app.blog import schedule
+    item = ctx.db.get(ContentItem, item_id)
+    if item is None or item.current_version is None or item.current_version.meta.get("type") != "blog_package":
+        return _back(request, "/approvals", "Not a blog package", "error")
+    v = item.current_version
+    seen = ctx.db.scalar(select(AuditLog.id).where(AuditLog.action == "package.opened",
+                                                   AuditLog.entity_id == str(item.id), AuditLog.actor_id == ctx.user.id,
+                                                   AuditLog.detail["version"].astext == str(v.version_no)))
+    if not seen:  # first open of this version by this person: starts the review-time clock
+        audit.record(ctx.db, "package.opened", user=ctx.user, entity_type="content", entity_id=item.id,
+                     detail={"version": v.version_no}, ip=ctx.ip)
+    published = ctx.db.scalar(select(AuditLog.detail).where(AuditLog.entity_id == str(item.id),
+                                                            AuditLog.action == "content.published")
+                              .order_by(AuditLog.id.desc()).limit(1))
+    s = get_settings()
+    ld = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": v.title,
+          "description": v.meta.get("meta_description"), "mainEntityOfPage": v.meta.get("canonical_url"),
+          "author": {"@type": "Organization", "name": "CyberAscent"},
+          "publisher": {"@type": "Organization", "name": "CyberAscent"},
+          "image": s.live_host.rstrip("/") + next((i["path"] for i in v.meta.get("images", [])
+                                                   if i["name"] == "featured"), "")}
+    nxt = schedule.next_slot(ctx.db, exclude_item_id=item.id)
+    et = item.scheduled_for.astimezone(schedule.tz()) if item.scheduled_for else nxt.astimezone(schedule.tz())
+    return render(ctx, request, "package.html", "approvals", item=item, v=v, html=Markup(_preview_html(item)),
+                  ld=json.dumps(ld, indent=2), slot=schedule.fmt_et_pt(item.scheduled_for),
+                  next_slot=schedule.fmt_et_pt(nxt), et_date=et.strftime("%Y-%m-%d"), et_time=et.strftime("%H:%M"),
+                  published=published, reasons=approvals.REJECT_REASONS)
+
+
+@app.get("/media/{ref}/{name}.png")
+def media(ref: str, name: str, ctx: Ctx = Depends(require("approvals.view"))):
+    import re as _re
+
+    from fastapi.responses import FileResponse, Response
+    if not _re.fullmatch(r"[a-z0-9-]{3,64}", ref) or name not in ("featured", "diagram"):
+        return Response(status_code=404)
+    path = Path(get_settings().media_dir) / ref / f"{name}.png"
+    if not path.is_file():
+        return Response(status_code=404)
+    return FileResponse(path, media_type="image/png")
+
+
+@app.post("/approvals/{item_id}/schedule")
+def reschedule(item_id: int, request: Request, date_et: str = Form(...), time_et: str = Form(...),
+               csrf: str = Form(""), ctx: Ctx = Depends(require("approvals.decide"))):
+    from app.blog import schedule
+    check_csrf(ctx, csrf)
+    try:
+        when = datetime.fromisoformat(f"{date_et}T{time_et}").replace(tzinfo=schedule.tz())
+    except ValueError:
+        return _back(request, f"/approvals/{item_id}/package", "Enter a valid date and time", "error")
+    try:
+        with ctx.db.begin_nested():
+            approvals.reschedule(ctx.db, item_id, when, ctx.user, ctx.ip)
+    except approvals.ApprovalError as e:
+        return _back(request, f"/approvals/{item_id}/package", str(e), "error")
+    return _back(request, f"/approvals/{item_id}/package", f"Rescheduled to {schedule.fmt_et_pt(when)}.")
+
+
+@app.post("/approvals/{item_id}/preview")
+def preview_item(item_id: int, request: Request, csrf: str = Form(""),
+                 ctx: Ctx = Depends(require("approvals.decide"))):  # it writes a (private) draft to the website
+    """Render the package on the website as a draft and open the signed preview link (test bench locally)."""
+    from fastapi.responses import RedirectResponse
+
+    from app.connectors import website
+    check_csrf(ctx, csrf)
+    item = ctx.db.get(ContentItem, item_id)
+    if item is None or item.channel != "blog":
+        return _back(request, "/approvals", "Not a blog package", "error")
+    try:
+        url = website.preview(ctx.db, item)
+    except (website.PublishRefused, website.PublishError) as e:
+        return _back(request, f"/approvals/{item_id}/package", f"Preview failed: {e}", "error")
+    return RedirectResponse(url, status_code=303)
+
+
+@app.post("/approvals/{item_id}/regenerate")
+def regenerate_item(item_id: int, request: Request, csrf: str = Form(""),
+                    ctx: Ctx = Depends(require("approvals.decide"))):
+    from app.research import topics as T
+    check_csrf(ctx, csrf)
+    try:
+        with ctx.db.begin_nested():
+            T.regenerate(ctx.db, item_id, ctx.user, ctx.ip)
+    except T.TopicError as e:
+        return _back(request, f"/approvals/{item_id}/package", str(e), "error")
+    return _back(request, f"/approvals/{item_id}/package", "Regenerating. The agent drafts the article again from the "
+                                                           "same topic; the new version appears here for review.")
+
+
+@app.post("/approvals/{item_id}/unpublish")
+def unpublish_item(item_id: int, request: Request, csrf: str = Form(""),
+                   ctx: Ctx = Depends(require("approvals.decide"))):
+    check_csrf(ctx, csrf)
+    item = ctx.db.get(ContentItem, item_id)
+    if item is None or item.status != "published":
+        return _back(request, "/approvals", "Only published items can be unpublished", "error")
+    queue.enqueue(ctx.db, "content.unpublish", f"unpublish:{item.id}:{utcnow():%Y%m%d%H%M%S}",
+                  {"item_id": item.id, "by": ctx.user.email}, max_attempts=5)
+    audit.record(ctx.db, "content.unpublish_requested", user=ctx.user, entity_type="content", entity_id=item.id,
+                 ip=ctx.ip)
+    return _back(request, f"/approvals/{item_id}/package", "Unpublish queued. The post returns to draft; nothing is "
+                                                           "deleted.")
+
+
 # --- Knowledge base -------------------------------------------------------------------------------------
 
 TEMPLATES = {"courses": COURSE_COLUMNS, "claims": CLAIM_COLUMNS, "brand": BRAND_COLUMNS}
@@ -455,7 +819,9 @@ TEMPLATES = {"courses": COURSE_COLUMNS, "claims": CLAIM_COLUMNS, "brand": BRAND_
 
 @app.get("/knowledge", response_class=HTMLResponse)
 def knowledge(request: Request, ctx: Ctx = Depends(require("knowledge.view"))):
-    return render(ctx, request, "knowledge.html", "knowledge",
+    from app.blog import templates as tpls
+    return render(ctx, request, "knowledge.html", "knowledge", templates=tpls.library(),
+                  templates_off=tpls.disabled(ctx.db),
                   courses=ctx.db.scalars(select(Course).order_by(
                       case((Course.review_status == "REVIEW", 0), (Course.review_status == "HOLD", 1), else_=2),
                       Course.name)).all(),
@@ -536,15 +902,13 @@ def usage(request: Request, ctx: Ctx = Depends(require("usage.view"))):
     db = ctx.db
     month_start = gateway._month_start()
     per_module = []
-    caps = {c.module: c for c in db.scalars(select(SpendCap)).all()}
     for m in (*gateway.MODULES, gateway.TOTAL):
         spent = gateway.month_spend(db, m)
-        cap = caps.get(m)
+        cap = gateway.cap_for(db, m)
         calls = db.scalar(select(func.count(ModelUsage.id)).where(
             ModelUsage.at >= month_start, *(() if m == gateway.TOTAL else (ModelUsage.module == m,)))) or 0
         per_module.append({"module": m, "spent": float(spent), "calls": calls,
-                           "cap": float(cap.monthly_cap_inr) if cap else None,
-                           "alert_pct": cap.alert_at_pct if cap else None})
+                           "cap": float(cap[0]) if cap else None, "alert_pct": cap[1] if cap else None})
     daily = db.execute(select(func.date_trunc("day", ModelUsage.at).label("d"), ModelUsage.module,
                               func.count(), func.sum(ModelUsage.tokens_in + ModelUsage.tokens_out))
                        .where(ModelUsage.at >= func.now() - func.make_interval(0, 0, 0, 30))
@@ -569,9 +933,9 @@ def set_cap(request: Request, module: str = Form(...), cap: str = Form(...), ale
         if amount < 0 or not 1 <= alert_pct <= 100:
             raise ValueError
     except Exception:
-        return _back(request, "/usage", "Enter a cap in ₹ and an alert % between 1 and 100", "error")
+        return _back(request, "/usage", "Enter a cap in US dollars and an alert % between 1 and 100", "error")
     row = ctx.db.get(SpendCap, module) or SpendCap(module=module)
-    row.monthly_cap_inr, row.alert_at_pct = amount, alert_pct
+    row.monthly_cap_usd, row.alert_at_pct = amount, alert_pct
     ctx.db.merge(row)
     audit.record(ctx.db, "spend.cap_set", user=ctx.user, detail={"module": module, "inr": str(amount),
                                                                  "alert_pct": alert_pct}, ip=ctx.ip)
@@ -652,4 +1016,12 @@ def user_action(user_id: int, action: str, request: Request, csrf: str = Form(""
 
 # Make `can` and module list available to templates that need them.
 templates.env.globals.update(can_role=can, MODULES=(*gateway.MODULES, gateway.TOTAL))
+
+
+def _fmt_et_pt(when):
+    from app.blog.schedule import fmt_et_pt
+    return fmt_et_pt(when)
+
+
+templates.env.globals["fmt_et_pt"] = _fmt_et_pt
 _ = ContentVersion  # imported for templates' attribute access via relationships

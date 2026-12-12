@@ -43,8 +43,14 @@
     {% if it.is_sample %}<span class="tag">Sample</span>{% endif %}
     <span class="status st-{{ it.status }}">{{ it.status|capitalize }}</span>
   </header>
-  <h3>{{ v.title }}</h3>
+  {% set pkg = v.meta.get('type') == 'blog_package' %}
+  <h3>{% if pkg %}<a href="/approvals/{{ it.id }}/package">{{ v.title }}</a>{% else %}{{ v.title }}{% endif %}</h3>
+  {% if pkg %}
+  <p class="muted">Blog article · {{ v.body|wordcount }} words · {{ v.meta.get('images', [])|length }} image(s) · {{ v.meta.get('sources', [])|length }} source(s){% if it.scheduled_for %} · publishes {{ fmt_et_pt(it.scheduled_for) }}{% endif %}</p>
+  <p><a class="btn small" href="/approvals/{{ it.id }}/package">Open the full package to review →</a></p>
+  {% else %}
   <div class="body">{{ v.body }}</div>
+  {% endif %}
   {% if v.meta.get('meta_title') %}<div class="seo"><span class="muted">Search result preview</span><div class="serp-t">{{ v.meta.meta_title }}</div><div class="serp-u">www.cyberascent.com › blog</div><div class="serp-d">{{ v.meta.get('meta_description','') }}</div></div>{% endif %}
 
   {% if failed and it.status == 'pending' %}
@@ -71,12 +77,12 @@
     {% if it.status == 'pending' %}
       <form method="post" action="/approvals/{{ it.id }}/approve"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
         <button class="btn primary" {{ 'disabled title="Fix the failed rule first"'|safe if failed }}>Approve</button></form>
-      <details class="pop"><summary class="btn">Edit</summary>
+      {% if not pkg %}<details class="pop"><summary class="btn">Edit</summary>
         <form method="post" action="/approvals/{{ it.id }}/edit" class="stack editform"><input type="hidden" name="csrf" value="{{ csrf }}">
           <label>Title<input name="title" value="{{ v.title }}" maxlength="300" required></label>
           <label>Text<textarea name="body" rows="6" required>{{ v.body }}</textarea></label>
           <div class="row"><button class="btn primary">Save and check again</button><span class="muted">Saving creates version {{ v.version_no + 1 }}.</span></div>
-        </form></details>
+        </form></details>{% endif %}
       <details class="pop"><summary class="btn">Reject</summary>
         <form method="post" action="/approvals/{{ it.id }}/reject" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
           <fieldset><legend>Why reject?</legend>

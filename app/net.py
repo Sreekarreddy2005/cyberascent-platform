@@ -1,0 +1,129 @@
+"""Outbound HTTP for research collectors. Everything fetched is untrusted data.
+
+Guarantees (each tested in tests/test_net.py):
+* HTTPS only (plain HTTP only for hosts the caller explicitly allows, e.g. the local test bench)
+* the host must be on the caller's allow-list
+* every address the host resolves to must be public; the connection then goes to that checked address (DNS
+  rebinding cannot swap in a private one between the check and the connect), with TLS still verified against
+  the real host name
+* redirects are followed by hand, at most 3, and each hop is checked again
+* response size and time are capped; only the expected content types are accepted
+"""
+import ipaddress
+import socket
+from dataclasses import dataclass
+from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.robotparser import RobotFileParser
+
+import httpx
+
+from app.config import get_settings
+
+MAX_BYTES = 5 * 1024 * 1024
+TIMEOUT = httpx.Timeout(20.0, connect=8.0)
+MAX_REDIRECTS = 3
+
+
+class FetchError(Exception):
+    pass
+
+
+@dataclass
+class Fetched:
+    url: str
+    status: int
+    content_type: str
+    body: bytes
+
+    def text(self) -> str:
+        return self.body.decode("utf-8", errors="replace")
+
+
+def _public_addresses(host: str, port: int) -> list[str]:
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as e:
+        raise FetchError(f"{host} does not resolve") from e
+    addrs = sorted({i[4][0] for i in infos})
+    for a in addrs:
+        ip = ipaddress.ip_address(a.split("%")[0])
+        if not ip.is_global or ip.is_multicast:
+            raise FetchError(f"{host} resolves to a non-public address ({a}); refused")
+    if not addrs:
+        raise FetchError(f"{host} has no address")
+    return addrs
+
+
+def host_allowed(host: str, allow: set[str]) -> bool:
+    host = host.lower().rstrip(".")
+    return any(host == d or host.endswith("." + d) for d in allow)
+
+
+def fetch(url: str, *, allow: set[str], accept: tuple[str, ...] = ("text/", "application/json", "application/xml",
+          "application/rss+xml", "application/atom+xml"), headers: dict | None = None, method: str = "GET",
+          json_body: dict | None = None, max_bytes: int = MAX_BYTES, http_hosts: set[str] = frozenset(),
+          resolver=_public_addresses) -> Fetched:
+    """Fetch one URL under the guarantees above. `resolver` is replaceable for tests only."""
+    ua = {"User-Agent": get_settings().research_user_agent, "Accept-Encoding": "gzip"}
+    for _ in range(MAX_REDIRECTS + 1):
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        if parts.scheme not in ("https", "http") or (parts.scheme == "http" and host not in http_hosts):
+            raise FetchError(f"Only HTTPS is allowed: {url[:120]}")
+        if not host or not host_allowed(host, allow):
+            raise FetchError(f"{host or url[:60]} is not on this source's allow-list")
+        if parts.username or parts.password:
+            raise FetchError("Credentials in URLs are not allowed")
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        if host in http_hosts:
+            target, ext = url, {}
+        else:
+            addr = resolver(host, port)[0]
+            netloc = (f"[{addr}]" if ":" in addr else addr) + (f":{parts.port}" if parts.port else "")
+            target = urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
+            ext = {"sni_hostname": host}
+        h = {**ua, **(headers or {}), "Host": parts.netloc.split("@")[-1]}
+        try:
+            with httpx.Client(timeout=TIMEOUT, follow_redirects=False, trust_env=False) as c:
+                req = c.build_request(method, target, headers=h, json=json_body, extensions=ext)
+                r = c.send(req, stream=True)
+                try:
+                    if r.status_code in (301, 302, 303, 307, 308) and "location" in r.headers:
+                        url = urljoin(url, r.headers["location"])
+                        continue
+                    ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+                    if r.status_code == 200 and not ctype.startswith(accept):
+                        raise FetchError(f"Unexpected content type {ctype or 'none'} from {host}")
+                    declared = int(r.headers.get("content-length") or 0)
+                    if declared > max_bytes:
+                        raise FetchError(f"Response from {host} is too large ({declared} bytes)")
+                    buf = bytearray()
+                    for chunk in r.iter_bytes():
+                        buf += chunk
+                        if len(buf) > max_bytes:
+                            raise FetchError(f"Response from {host} exceeded {max_bytes} bytes")
+                    return Fetched(url, r.status_code, ctype, bytes(buf))
+                finally:
+                    r.close()
+        except httpx.HTTPError as e:
+            raise FetchError(f"{host}: {type(e).__name__}: {e}") from e
+    raise FetchError(f"Too many redirects from {url[:120]}")
+
+
+_ROBOTS: dict[str, RobotFileParser] = {}
+
+
+def robots_allows(url: str, *, allow: set[str], agent: str | None = None) -> bool:
+    """Honour robots.txt for crawl-like fetches (competitor sitemaps). An unreachable robots.txt allows."""
+    parts = urlsplit(url)
+    root = f"{parts.scheme}://{parts.netloc}"
+    rp = _ROBOTS.get(root)
+    if rp is None:
+        rp = RobotFileParser()
+        try:
+            got = fetch(root + "/robots.txt", allow=allow, accept=("text/",), max_bytes=512 * 1024)
+            rp.parse(got.text().splitlines() if got.status == 200 else [])
+        except FetchError:
+            rp.parse([])
+        _ROBOTS[root] = rp
+    return rp.can_fetch(agent or get_settings().research_user_agent, url)

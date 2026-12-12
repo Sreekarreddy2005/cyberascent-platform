@@ -219,3 +219,53 @@ def test_sales_and_executive_cannot_see_the_knowledge_base():
     for role in ("sales", "executive"):
         c, _ = signed_in(role)
         assert c.get("/knowledge").status_code == 403
+
+
+# --- Guard fixes from the Wave 2 revision audit (8 Dec 2026) ----------------------------------------------
+
+@pytest.mark.parametrize("body", [
+    "Read more at https://www.cyberascent.com/course/cyber-security today.",      # on-hold course, by link
+    "See [the course](/course/workday-hcm-training-masterclass).",                 # inactive course, relative link
+    "Explore https://cyberascent.com/course/made-up-course for details.",          # not in the catalogue
+    "Our Cyber-Security programme starts soon.",                                   # hyphenated name
+    "Join the Cyber Security batch.",                                         # non-breaking space
+])
+def test_hold_inactive_and_unknown_courses_are_caught_by_link_and_name_variant(db, body):
+    _load_all(db)
+    assert "Only courses cleared for marketing" in _failing(db, body)
+
+
+@pytest.mark.parametrize("body", [
+    "Learn more: https://www.cyberascent.com/course/sap-fico",
+    "Learn more: [SAP FICO](/course/sap-fico/).",
+    "Source: https://www.udemy.com/course/cyber-security/ and example.org/course/x",  # other sites' paths
+    "See https://evil-cyberascent.com/course/x",  # not our host and not a relative link
+])
+def test_links_to_usable_courses_and_other_sites_pass(db, body):
+    _load_all(db)
+    assert _failing(db, body) == set()
+
+
+@pytest.mark.parametrize("pattern", [r"(a+)+$", r"(\w+\s?)+$", r"(?:x|y\w*)*z", r"(a)\1", "x" * 401])
+def test_unsafe_banned_claim_patterns_are_refused_on_load(db, pattern):
+    raw = ("kind,text,pattern,note\nbanned,Bad claim," + pattern.replace('"', '""') + ",use instead\n").encode()
+    with pytest.raises(LoadError, match="pattern refused"):
+        load_claims(db, raw, "claims.csv", None)
+
+
+def test_a_stored_unsafe_pattern_fails_closed(db):
+    from app.models import Claim
+    _load_all(db)
+    db.add(Claim(kind="banned", text="Legacy", pattern=r"(a+)+$", source="legacy"))
+    db.flush()
+    checks = {c["rule"]: c for c in compliance.run_checks(db, "Title", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!")}
+    assert not checks["No banned claims"]["ok"] and "pattern is refused" in checks["No banned claims"]["note"]
+
+
+def test_a_stored_invalid_pattern_fails_closed(db):
+    from app.models import Claim
+    _load_all(db)
+    db.add(Claim(kind="banned", text="Broken", pattern="(unclosed", source="legacy"))
+    db.flush()
+    checks = {c["rule"]: c for c in compliance.run_checks(db, "Title", "Nothing to see here.")}
+    assert not checks["No banned claims"]["ok"] and "not valid" in checks["No banned claims"]["note"]

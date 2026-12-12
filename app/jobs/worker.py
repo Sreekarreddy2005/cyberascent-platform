@@ -54,8 +54,41 @@ def reap_once() -> int:
         db.close()
 
 
+def plan_tick() -> None:
+    """Weekly editorial rhythm (only when CA_BLOG_AUTOPLAN is on): next week's plan on the plan day, a light
+    trend check mid-week. Business keys make this idempotent; a missed time runs as soon as the worker is up."""
+    from datetime import datetime, timedelta
+    from datetime import time as dtime
+
+    from app.blog import plan, schedule
+    from app.security import utcnow
+    s = get_settings()
+    if not s.blog_autoplan:
+        return
+    today = utcnow().astimezone(schedule.tz()).date()
+    monday = plan.week_start(today)
+
+    def at(spec: str):
+        day, hm = spec.split()
+        h, m = hm.split(":")
+        return datetime.combine(monday + timedelta(days=schedule.DAYS[day]), dtime(int(h), int(m)), schedule.tz())
+    nxt = monday + timedelta(days=7)
+    db = SessionLocal()
+    try:
+        with db.begin():
+            queue.enqueue_once(db, "blog.weekly_plan", f"weekly_plan:{nxt:%G-W%V}", {"week": nxt.isoformat()},
+                               max_attempts=2, run_after=at(s.blog_plan_day))
+            queue.enqueue_once(db, "blog.trend_check", f"trend_check:{monday:%G-W%V}", {}, max_attempts=2,
+                               run_after=at(s.blog_trend_check_day))
+    finally:
+        db.close()
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    # httpx logs every request URL at INFO; some APIs (Bing Webmaster) take the key in the query string.
+    for noisy in ("httpx", "httpcore", "googleapiclient.discovery"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     def stop(*_):
         global _stop
@@ -65,12 +98,18 @@ def main():
     signal.signal(signal.SIGINT, stop)
     poll = get_settings().worker_poll_seconds
     log.info("worker %s started; handlers: %s", queue.WORKER_ID, ", ".join(sorted(HANDLERS)))
-    last_reap = 0.0
+    last_reap = last_plan = 0.0
     while not _stop:
         if time.monotonic() - last_reap > 30:
             if n := reap_once():
                 log.warning("requeued %s job(s) with expired leases", n)
             last_reap = time.monotonic()
+        if time.monotonic() - last_plan > 600:
+            try:
+                plan_tick()
+            except Exception:
+                log.exception("planning tick failed")
+            last_plan = time.monotonic()
         try:
             if not run_one():
                 time.sleep(poll)

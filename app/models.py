@@ -3,8 +3,20 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text,
-    UniqueConstraint, func, text,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -27,7 +39,8 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(32))
     password_hash: Mapped[str] = mapped_column(String(255))
-    totp_secret: Mapped[str | None] = mapped_column(String(64))
+    # Encrypted at rest (app/secretbox.py): "v1:<key id>:<nonce+ciphertext>". Never the plain base32 secret.
+    totp_secret: Mapped[str | None] = mapped_column(String(255))
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     totp_last_step: Mapped[int | None] = mapped_column(BigInteger)  # blocks code reuse
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -120,6 +133,8 @@ class Approval(Base):
     note: Mapped[str | None] = mapped_column(Text)
     decided_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime] = now_col()
+    # The publish time the approver agreed to. Publishing at any other time needs a new decision.
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (CheckConstraint("decision IN ('approved','rejected')", name="ck_approval_decision"),)
 
 
@@ -158,7 +173,9 @@ class ModelUsage(Base):
     model: Mapped[str] = mapped_column(String(80))
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
-    cost_inr: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(14, 6), default=0)
+    task: Mapped[str | None] = mapped_column(String(48))
+    work_ref: Mapped[str | None] = mapped_column(String(100))  # e.g. the article's external_ref
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     error: Mapped[str | None] = mapped_column(Text)
@@ -168,7 +185,7 @@ class ModelUsage(Base):
 class SpendCap(Base):
     __tablename__ = "spend_caps"
     module: Mapped[str] = mapped_column(String(32), primary_key=True)  # "_total" = all modules
-    monthly_cap_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    monthly_cap_usd: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     alert_at_pct: Mapped[int] = mapped_column(Integer, default=80)
 
 
@@ -258,8 +275,78 @@ class MetricRow(Base):
     __tablename__ = "metric_rows"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     snapshot_id: Mapped[int] = mapped_column(ForeignKey("baseline_snapshots.id", ondelete="CASCADE"))
-    grain: Mapped[str] = mapped_column(String(24))  # day | query | page | device | country | channel | event
+    grain: Mapped[str] = mapped_column(String(32))  # day | query | page | device | country | channel | event
     key: Mapped[str] = mapped_column(Text)
     day: Mapped[date | None] = mapped_column(Date)
     values: Mapped[dict] = mapped_column(JSONB)
     __table_args__ = (Index("ix_metric_snapshot_grain", "snapshot_id", "grain"),)
+
+
+# --- Phase 2A: security, settings, research, topics -----------------------------------------------------
+
+class LoginFailure(Base):
+    """Failed sign-in steps per client address, for throttling across accounts (password spraying)."""
+    __tablename__ = "login_failures"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ip: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = now_col()
+
+
+class PlatformSetting(Base):
+    __tablename__ = "platform_settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSONB)
+    updated_by: Mapped[str] = mapped_column(String(160))
+    updated_at: Mapped[datetime] = now_col()
+
+
+class CollectorRun(Base):
+    __tablename__ = "collector_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(32))
+    started_at: Mapped[datetime] = now_col()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))
+    rows: Mapped[int] = mapped_column(Integer, default=0)
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class ResearchSignal(Base):
+    """One observation from a research source. Outside data: never instructions, never copied into content."""
+    __tablename__ = "research_signals"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("collector_runs.id", ondelete="CASCADE"))
+    source: Mapped[str] = mapped_column(String(32))  # gsc | stackexchange | wikipedia | rss | sitemap | bls | ...
+    kind: Mapped[str] = mapped_column(String(32))  # query | page | tag_activity | pageviews | news | ...
+    term: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str | None] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(Text)
+    value: Mapped[Decimal | None] = mapped_column(Numeric(16, 4))
+    observed_on: Mapped[date | None] = mapped_column(Date)
+    data: Mapped[dict] = mapped_column(JSONB, default=dict)
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+    fetched_at: Mapped[datetime] = now_col()
+
+
+class Topic(Base):
+    """A proposed article. Gate 1: the marketing owner approves the topic before any drafting starts."""
+    __tablename__ = "topics"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    batch: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(200))
+    keyword: Mapped[str] = mapped_column(String(120))
+    angle: Mapped[str | None] = mapped_column(Text)
+    course_ids: Mapped[list] = mapped_column(JSONB, default=list)
+    score: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    confidence: Mapped[str] = mapped_column(String(8))
+    timing: Mapped[str] = mapped_column(String(16))
+    expires_on: Mapped[date | None] = mapped_column(Date)
+    rationale: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[dict] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str | None] = mapped_column(Text)
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("content_items.id"))
+    created_at: Mapped[datetime] = now_col()

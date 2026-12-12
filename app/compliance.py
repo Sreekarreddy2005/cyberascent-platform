@@ -38,10 +38,106 @@ TOPIC_RE = re.compile(
     re.IGNORECASE)
 
 
-def find_price(text: str) -> re.Match | None:
-    """First money amount or price/payment word that is not part of a course-topic phrase."""
-    m = AMOUNT_RE.search(text)
-    if m:
+MAX_PATTERN = 400
+# A cyberascent.com course link, or a bare relative /course/ link; other sites' /course/ paths are not ours.
+_COURSE_LINK_RE = re.compile(r"(?:(?<![\w.-])(?:https?://)?(?:www\.)?cyberascent\.com|(?<![\w.~%/-]))"
+                             r"/course/([A-Za-z0-9._%~-]+)", re.IGNORECASE)
+
+
+def unsafe_pattern(p: str) -> str | None:
+    """Why an admin-supplied banned-claim regex is refused, or None if it is acceptable.
+
+    Python's `re` has no time limit, so a pattern with nested unbounded repetition such as `(a+)+` can stall
+    every compliance check (catastrophic backtracking). Refused: back-references, nested unbounded repetition,
+    and very long patterns. Bounded repetition such as `[^.\\n]{0,40}` stays allowed.
+    """
+    if len(p) > MAX_PATTERN:
+        return f"pattern is longer than {MAX_PATTERN} characters"
+    if re.search(r"\\[1-9]|\(\?P=", p):
+        return "back-references are not allowed"
+    stack, i, in_class = [False], 0, False  # stack: does the open group contain a repetition?
+    while i < len(p):
+        c = p[i]
+        if c == "\\":
+            i += 2
+            continue
+        if in_class:
+            in_class = c != "]"
+        elif c == "[":
+            in_class = True
+            if p[i + 1:i + 2] == "]" or p[i + 1:i + 3] == "^]":  # a literal ] right after [ or [^
+                i += 2 if p[i + 1] == "]" else 3
+                continue
+        elif c == "(":
+            stack.append(False)
+        elif c == ")":
+            inner = stack.pop() if len(stack) > 1 else False
+            rest = p[i + 1:]
+            unbounded = rest[:1] in ("*", "+") or re.match(r"\{\d*,\}", rest)
+            if inner and unbounded:
+                return "nested repetition such as (a+)+ can make every check hang"
+            stack[-1] = stack[-1] or inner or rest[:1] in ("*", "+", "{")
+        elif c in "*+" or (c == "{" and re.match(r"\{\d*,?\d*\}", p[i:])):
+            stack[-1] = True
+        i += 1
+    return None
+
+
+def _name_re(name: str) -> re.Pattern:
+    """A course name as a whole phrase; spaces, hyphens and dashes between its words are interchangeable."""
+    words = [re.escape(w) for w in re.split(r"[\s\-–—]+", name.strip()) if w]
+    return re.compile(r"(?<![\w])" + r"[\s\-–—]+".join(words) + r"(?![\w])", re.IGNORECASE)
+
+
+def _slug(url: str | None) -> str | None:
+    m = _COURSE_LINK_RE.search(url or "")
+    return m.group(1).lower().rstrip(".") if m else None
+
+
+# Official salary statistics (approved 8 Dec 2026): a US-dollar figure is allowed only inside a sentence that
+# (a) is about pay, (b) names the official source, and (c) promises nothing. Every other amount stays blocked.
+_SALARY_WORD_RE = re.compile(r"\b(?:salar(?:y|ies)|wages?|median (?:annual |hourly )?pay|annual pay|"
+                             r"earnings|compensation)\b", re.IGNORECASE)
+_OFFICIAL_SOURCE_RE = re.compile(r"\b(?:Bureau of Labor Statistics|BLS|O\*NET|Occupational Employment and Wage "
+                                 r"Statistics|OEWS|Occupational Outlook Handbook)\b")
+_PROMISE_RE = re.compile(r"\b(?:guarantee[ds]?|assured|promise[ds]?|you(?:'ll| will) (?:earn|make|get)|"
+                         r"can earn|could earn|will earn|earn up to|land a|placement|after (?:this|our|the) "
+                         r"(?:course|training|program))\b", re.IGNORECASE)
+_USD_RE = re.compile(r"(?:\$|\busd\s*)\s*\d[\d,]*(?:\.\d+)?(?:\s*k)?", re.IGNORECASE)
+_ABBREV_RE = re.compile(r"\b(?:U\.S|e\.g|i\.e|etc|vs|approx|Inc|No|Dr|Mr|Ms)\.", re.IGNORECASE)
+_PROMO_RE = re.compile(r"\b(?:courses?|training|classes|class|batch(?:es)?|enrol(?:l|ls|led|ling|ment)?|"
+                       r"programs?|programmes?|certifications?|bootcamps?|curriculum|syllabus|instructor-led|"
+                       r"demo|sign up|join|cyberascent|our|we)\b", re.IGNORECASE)
+
+
+def sentence_spans(text: str) -> list[tuple[int, int]]:
+    """(start, end) of each sentence. Abbreviations such as "U.S." do not end a sentence."""
+    masked = _ABBREV_RE.sub(lambda m: m.group(0).replace(".", "_"), text)
+    spans, start = [], 0
+    for m in re.finditer(r"(?<=[.!?])\s+|\n+", masked):
+        spans.append((start, m.start()))
+        start = m.end()
+    spans.append((start, len(text)))
+    return [(a, b) for a, b in spans if b > a]
+
+
+def _sentence_at(text: str, pos: int, spans: list[tuple[int, int]]) -> str:
+    return next((text[a:b] for a, b in spans if a <= pos < b), text)
+
+
+def is_official_salary_figure(sentence: str) -> bool:
+    return bool(_SALARY_WORD_RE.search(sentence) and _OFFICIAL_SOURCE_RE.search(sentence)
+                and not _PROMISE_RE.search(sentence))
+
+
+def find_price(text: str, *, allow_salary: bool = True) -> re.Match | None:
+    """First money amount or price/payment word that is not part of a course-topic phrase. With allow_salary,
+    a US-dollar figure inside an attributed official salary statistic (BLS, O*NET) is not a price."""
+    spans = sentence_spans(text) if allow_salary else []
+    for m in AMOUNT_RE.finditer(text):
+        if allow_salary and _USD_RE.fullmatch(m.group(0).strip()) \
+                and is_official_salary_figure(_sentence_at(text, m.start(), spans)):
+            continue
         return m
     topics = [t.span() for t in TOPIC_RE.finditer(text)]
     for w in PRICE_WORD_RE.finditer(text):
@@ -65,8 +161,9 @@ def _snippet(text: str, m: re.Match) -> str:
     return ("…" if a else "") + text[a:b].strip() + ("…" if b < len(text) else "")
 
 
-def run_checks(db: Session, title: str, body: str) -> list[dict]:
+def run_checks(db: Session, title: str, body: str, meta: dict | None = None) -> list[dict]:
     text = f"{title}\n{body}"
+    meta = meta or {}
     checks: list[Check] = []
 
     m = find_price(text)
@@ -77,10 +174,16 @@ def run_checks(db: Session, title: str, body: str) -> list[dict]:
     hits = []
     for c in banned:
         pattern = c.pattern or re.escape(c.text)
+        # The loader refuses invalid and unsafe patterns; one stored before that check fails closed here rather
+        # than silently weakening to a literal match or stalling the check.
+        if c.pattern and unsafe_pattern(c.pattern):
+            hits.append(f"“{c.text}” (its pattern is refused: {unsafe_pattern(c.pattern)}; fix the claims file)")
+            continue
         try:
             hit = re.search(pattern, text, re.IGNORECASE)
         except re.error:
-            hit = re.search(re.escape(c.text), text, re.IGNORECASE)
+            hits.append(f"“{c.text}” (its pattern is not valid; fix the claims file)")
+            continue
         if hit:
             hits.append(f"“{c.text}”")
     if banned:
@@ -94,21 +197,49 @@ def run_checks(db: Session, title: str, body: str) -> list[dict]:
     checks.append(Check("Course catalogue available", usable is not None,
                         "Approved-for-review catalogue loaded" if usable else "Course catalogue not loaded yet"))
 
-    # HOLD and INACTIVE courses (client course master) must never be promoted. A course is matched by its
-    # full name as a whole phrase; names that are also the name of a usable course are not counted.
-    blocked = db.execute(select(Course.name, Course.review_status)
-                         .where(Course.review_status.in_(("HOLD", "INACTIVE")))).all()
-    if blocked:
-        usable_names = {n.lower() for n in db.scalars(select(Course.name).where(Course.review_status == "REVIEW"))}
-        named = []
-        for name, status in blocked:
-            if name.lower() in usable_names or len(name) < 3:
-                continue
-            if re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", text, re.IGNORECASE):
-                named.append(f"“{name}” ({'on hold' if status == 'HOLD' else 'inactive'})")
+    # HOLD and INACTIVE courses (client course master) must never be promoted, by name or by link.
+    # Names match as whole phrases (spaces and hyphens interchangeable); a name that is also the name of a usable
+    # course is not counted. Every link to a cyberascent.com course page must lead to a usable course: links to
+    # on-hold, inactive or unknown course pages fail.
+    # A restricted course whose name is a technology or a role ("Cyber Security", "Microsoft Fabric", flag
+    # generic_name) may be mentioned in passing, but never in a sentence that promotes training.
+    rows = db.execute(select(Course.name, Course.review_status, Course.page_url, Course.flags)).all()
+    usable_names = {n.lower() for n, s, _, _ in rows if s == "REVIEW"}
+    slugs: dict[str, str] = {}
+    for _, status, url, _ in rows:
+        if (sl := _slug(url)) and slugs.get(sl) != "REVIEW":
+            slugs[sl] = status
+    named = []
+    prose = re.sub(r"https?://\S+|\]\([^)]*\)", " ", text)  # names are matched in prose; links are checked below
+    spans = sentence_spans(prose)
+    for name, status, _, flags in rows:
+        if status not in ("HOLD", "INACTIVE") or name.lower() in usable_names or len(name) < 3:
+            continue
+        what = "on hold" if status == "HOLD" else "inactive"
+        for m in _name_re(name).finditer(prose):
+            sentence = _sentence_at(prose, m.start(), spans)
+            if "generic_name" in (flags or []) and not _PROMO_RE.search(sentence.replace(m.group(0), " ")):
+                continue  # a passing technical mention
+            named.append(f"“{name}” ({what}{', promoted' if 'generic_name' in (flags or []) else ''})")
+            break
+    for m in _COURSE_LINK_RE.finditer(text):
+        sl = m.group(1).lower().rstrip(".")
+        status = slugs.get(sl)
+        if status != "REVIEW":
+            what = {"HOLD": "on hold", "INACTIVE": "inactive"}.get(status, "not in the catalogue")
+            named.append(f"link /course/{sl} ({what})")
+    # The package declares the courses it promotes (links, call to action); each must be cleared (REVIEW).
+    declared = meta.get("course_ids") or []
+    if declared:
+        status_by_id = dict(db.execute(select(Course.source_id, Course.review_status)
+                                       .where(Course.source_id.in_([int(i) for i in declared]))).all())
+        for cid in declared:
+            if status_by_id.get(int(cid)) != "REVIEW":
+                named.append(f"promoted course {cid} ({(status_by_id.get(int(cid)) or 'unknown').lower()})")
+    if rows:
         checks.append(Check("Only courses cleared for marketing", not named,
-                            ("Names a course that may not be promoted: " + ", ".join(named[:5])) if named
-                            else "No on-hold or inactive course named"))
+                            ("Names or links a course that may not be promoted: " + ", ".join(named[:5])) if named
+                            else "No on-hold, inactive or unknown course named or linked"))
     return [c.as_dict() for c in checks]
 
 

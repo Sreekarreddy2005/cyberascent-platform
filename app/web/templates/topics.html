@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Topics{% endblock %}
+{% block heading %}Topics (Gate 1){% endblock %}
+{% block question %}Which articles should the agent research and write next for US learners?{% endblock %}
+{% block headside %}
+{% if can('approvals.decide') %}
+<form method="post" action="/topics-propose"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="btn" data-confirm="Run US market research now and propose new topics? It uses the local model and takes a few minutes.">Research and propose topics</button></form>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% set decide = can('approvals.decide') %}
+{% set MAX = {'business_fit': 25, 'us_demand': 20, 'intent': 15, 'gap': 15, 'momentum': 10, 'evidence': 10, 'cluster': 5} %}
+{% set LABEL = {'business_fit': 'Business fit', 'us_demand': 'US demand', 'intent': 'Search intent', 'gap': 'Content gap', 'momentum': 'Momentum', 'evidence': 'Evidence', 'cluster': 'Topic cluster', 'penalties': 'Penalties'} %}
+
+<div class="filters">
+  {% for s, label in [('proposed','Proposed'),('approved','Approved'),('drafted','Drafting / drafted'),('failed','Failed'),('rejected','Rejected'),('all','All')] %}
+  {% set n = (counts.get('drafting', 0) + counts.get('drafted', 0)) if s == 'drafted' else counts.get(s, 0) %}
+  <a class="pill {{ 'on' if status == s }}" href="/topics?status={{ s }}">{% if status == s %}<span class="check" aria-hidden="true">✓</span>{% endif %}{{ label }}{% if s != 'all' %} <span class="cnt">{{ n }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+
+<div class="note">Approving a topic only lets the agent research and draft it. The finished article comes back to
+<a href="/approvals">Approvals</a> (Gate 2) and nothing is published until you approve that exact version and its time.</div>
+
+{% if not decide %}<div class="note">Only the marketing owner can approve or reject topics. You can see them.</div>{% endif %}
+
+{% set fresh = topics|selectattr('status', 'equalto', 'proposed')|list %}
+{% if decide and fresh|length > 1 %}
+<form method="post" action="/topics-batch/approve" class="batchbar">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for t in fresh %}<input type="hidden" name="ids" value="{{ t.id }}">{% endfor %}
+  <span><strong>{{ fresh|length }}</strong> topics proposed.</span>
+  <button class="btn" data-confirm="Approve all {{ fresh|length }} proposed topics for drafting?">Approve all {{ fresh|length }}</button>
+  <span class="muted">Each one still needs your approval as a finished article.</span>
+</form>
+{% endif %}
+
+{% if not topics %}
+<div class="empty"><div class="etitle">No topics here</div><p>{% if status == 'proposed' %}Nothing is waiting. Weekly research proposes new topics; you can also run it now with the button above.{% else %}No topics with this status.{% endif %}</p></div>
+{% endif %}
+
+<div class="queue">
+{% for t in topics %}
+{% set ev = t.evidence or {} %}
+{% set comp = ev.get('components', {}) %}
+<article class="acard" id="topic-{{ t.id }}">
+  <header>
+    <span class="chan">{{ ev.get('course', {}).get('name', 'Course ' ~ (t.course_ids|first)) }}</span>
+    <span class="tag {{ 'ok' if t.confidence == 'high' else '' }}">{{ t.confidence|capitalize }} confidence</span>
+    <span class="tag">{{ 'Time-sensitive' if t.timing == 'timely' else 'Evergreen' }}</span>
+    <span class="tag">{{ ev.get('intent', '')|capitalize }}</span>
+    {% if t.expires_on %}<span class="muted">expires {{ t.expires_on.strftime('%-d %b') }}</span>{% endif %}
+    <span class="status st-{{ t.status }}">{{ t.status }}</span>
+  </header>
+  <h3>{{ t.title }}</h3>
+  <p class="muted tkw">Keyword: <strong>{{ t.keyword }}</strong>{% if t.angle %} · {{ t.angle }}{% endif %}</p>
+
+  <div class="cols">
+    <div>
+      <div class="minihead">Score {{ '%.0f'|format(t.score) }} / 100</div>
+      <ul class="scorebars">
+      {% for k, mx in MAX.items() %}{% set val = comp.get(k, 0) %}
+        <li><span class="sl">{{ LABEL[k] }}</span><svg class="sb" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{ LABEL[k] }} {{ val }} of {{ mx }}"><rect width="100" height="8" rx="4" class="bg"/><rect width="{{ [0, (100 * val / mx)]|max|round|int if mx else 0 }}" height="8" rx="4" class="sf"/></svg><span class="sv">{{ val|round|int }}<span class="muted">/{{ mx }}</span></span></li>
+      {% endfor %}
+      {% if comp.get('penalties') %}<li class="pen"><span class="sl">Penalties</span><span></span><span class="sv">{{ comp.penalties|round|int }}</span></li>{% endif %}
+      </ul>
+      <div class="minihead">Why</div>
+      <p class="why">{{ t.rationale }}</p>
+    </div>
+    <div>
+      <div class="minihead">Evidence</div>
+      <ul class="hist sigs">
+      {% for s in ev.get('signals', [])[:8] %}
+        <li>{% if s.get('us') %}<span class="tag ok">US</span> {% endif %}<span class="muted">{{ s.source }}:</span> {{ s.label }}{% if s.get('value') is not none %} <strong>{{ s.value }}</strong>{% endif %}{% if s.get('url') %} <a href="{{ s.url }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% endif %}</li>
+      {% else %}<li class="muted">No external signal; ranked on business fit only.</li>{% endfor %}
+      </ul>
+      {% if ev.get('news_url') %}<p class="small">News item: <a href="{{ ev.news_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ ev.news_url|truncate(70) }}</a></p>{% endif %}
+      <div class="minihead">Proposed publish slot</div>
+      <p class="why">{% if ev.get('proposed_slot') %}{{ fmt_slot(parse_dt(ev.proposed_slot)) }}{% else %}—{% endif %}<br><span class="muted">Final time is set when you approve the article.</span></p>
+      {% if t.reason %}<div class="minihead">Decision note</div><p class="why">{{ t.reason }}</p>{% endif %}
+      {% if t.item_id %}<p><a href="/approvals/{{ t.item_id }}/package">Open the article package →</a></p>{% endif %}
+    </div>
+  </div>
+
+  {% if t.status == 'failed' and ev.get('failure') %}
+  <div class="needs">Drafting stopped: {{ ev.failure.why }}.
+    {% for b in ev.failure.report.get('blocked', [])[:3] %}<br>{{ b.rule }}: <span class="muted">{{ b.note|truncate(160) }}</span>{% endfor %}</div>
+  {% if decide %}<footer class="actions"><form method="post" action="/topics/{{ t.id }}/retry"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn">Retry drafting</button></form><span class="muted">Your topic approval stands; the agent drafts it again from the same sources.</span></footer>{% endif %}
+  {% endif %}
+  {% if decide and t.status == 'proposed' %}
+  <footer class="actions">
+    <form method="post" action="/topics/{{ t.id }}/approve" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <input name="title" value="{{ t.title }}" maxlength="200" aria-label="Title for topic {{ t.id }}" class="wide">
+      <button class="btn primary">Approve for drafting</button></form>
+    <details class="pop"><summary class="btn">Reject</summary>
+      <form method="post" action="/topics/{{ t.id }}/reject" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Why? <span class="muted">(the agent uses this next time)</span><textarea name="reason" rows="2" required maxlength="500"></textarea></label>
+        <button class="btn danger">Reject topic</button></form></details>
+  </footer>
+  {% endif %}
+</article>
+{% endfor %}
+</div>
+
+<div class="grid2 topgap">
+<section class="card" id="cadence">
+  <div class="chead"><div><h2>Publishing cadence</h2><p class="sub">Posts a week. The agent recommends; only you change it.</p></div></div>
+  <p>Now: <strong>{{ per_week }} a week</strong>. Agent recommendation: <strong>{{ rec.suggested }} a week</strong>.</p>
+  <p class="why">{{ rec.text }}</p>
+  <dl class="kv small">{% for k, v in rec.evidence.items() %}<dt>{{ k|replace('_', ' ') }}</dt><dd>{{ '%.0f%%'|format(v * 100) if k == 'budget_used' else v }}</dd>{% endfor %}</dl>
+  {% if decide %}
+  <form method="post" action="/settings/cadence" class="inline topgap"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Posts a week <select name="per_week">{% for n in (1, 2, 3) %}<option value="{{ n }}" {{ 'selected' if n == per_week }}>{{ n }}</option>{% endfor %}</select></label>
+    <button class="btn">Save cadence</button></form>
+  {% endif %}
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Research sources</h2><p class="sub">Last run of each collector. Optional sources show "not configured" until their free key is added.</p></div></div>
+  <table class="rank">
+    <thead><tr><th>Source</th><th>Status</th><th>Rows</th><th>Last run</th></tr></thead>
+    <tbody>{% for r in runs %}
+      <tr><td>{{ r.source }}</td><td><span class="tag {{ 'ok' if r.status == 'ok' else 'bad' if r.status == 'failed' else '' }}">{{ r.status|replace('_', ' ') }}</span>{% if r.note %}<br><span class="muted small">{{ r.note|truncate(90) }}</span>{% endif %}</td><td>{{ r.rows or 0 }}</td><td class="muted">{{ r.started_at|ist }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No research has run yet.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+</div>
+{% endblock %}
