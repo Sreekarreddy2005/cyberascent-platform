@@ -140,6 +140,9 @@ Local development without containers for web/worker: `uv sync`, `docker compose 
 
 ## Work log
 
+**12 Dec 2026 — Wave 2 committed and pushed** to branch `wave-2` (from `wave-1`), with the user's approval.
+The entries below marked "not committed" are in that commit. `.vscode/` stays local. Nothing deployed.
+
 **9 Dec 2026 (afternoon) — Phase 2A revision: marketing blog, editorial templates, weekly calendar** (local; not
 committed). Design: `docs/phase-2a-design-addendum.md` §7. Research: `docs/editorial-research-2026-12.md`. Report:
 `docs/phase-2a-final-editorial-report.md`.
