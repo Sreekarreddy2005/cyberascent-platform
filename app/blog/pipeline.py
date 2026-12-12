@@ -166,12 +166,13 @@ class Writer:
         self.stats: dict[str, dict] = {}
         self.answer = ""
         self.used: set[tuple[str, str]] = set()  # passages already given to a section
+        self.before_call = None  # set by a long job: ends its transaction before each model call
 
     def gen(self, task: str, prompt: str, system: str = SYSTEM, schema: dict | None = None, **kw):
         """Every model call of an article goes through here: metered by the gateway, timed per task here."""
         t0 = time.monotonic()
         out = gateway.generate(self.db, "blog", prompt, system=system, task=task, schema=schema, work_ref=self.ref,
-                               provider=self.provider, **kw)
+                               provider=self.provider, before_call=self.before_call, **kw)
         st = self.stats.setdefault(task, {"model": out.model, "calls": 0, "tokens_in": 0, "tokens_out": 0,
                                           "seconds": 0.0, "load_seconds": 0.0, "truncated": 0})
         st["calls"] += 1
@@ -1108,7 +1109,7 @@ def _slot_for(db: Session, topic: Topic, now: datetime | None) -> datetime:
 
 
 def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetime | None = None,
-                       fresh: bool = False) -> ContentItem:
+                       fresh: bool = False, before_call=None) -> ContentItem:
     s = get_settings()
     from app.blog import templates as T
     started = time.monotonic()
@@ -1126,6 +1127,7 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     facts = compact_facts(pack, f"{kw} {topic.title} {topic.angle or ''}")
     pack_small = {**pack, "sources": facts}
     w = MarketingWriter(db, topic, pack_small, provider)
+    w.before_call = before_call
     ref = external_ref(topic)
     cp = Checkpoint(Path(s.media_dir) / ref / "checkpoint.json", pack_small)
     if fresh:
@@ -1323,22 +1325,26 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
 
 # --- the job ----------------------------------------------------------------------------------------------
 
-def generate(db: Session, topic: Topic, provider=None, *, now: datetime | None = None, fresh: bool = False) -> ContentItem:
+def generate(db: Session, topic: Topic, provider=None, *, now: datetime | None = None, fresh: bool = False,
+             before_call=None) -> ContentItem:
     """Routine articles: one focused request (generate_marketing). The section-by-section path below stays for
-    long, complex guides (CA_BLOG_GENERATION_MODE=sections)."""
+    long, complex guides (CA_BLOG_GENERATION_MODE=sections). `before_call` runs before every model call (the job
+    passes its session's commit, so no transaction is held while the model works); everything after the last
+    model call, including the submission, stays in the caller's open transaction."""
     if get_settings().blog_generation_mode != "sections":
-        return generate_marketing(db, topic, provider, now=now, fresh=fresh)
-    return generate_sections(db, topic, provider, now=now, fresh=fresh)
+        return generate_marketing(db, topic, provider, now=now, fresh=fresh, before_call=before_call)
+    return generate_sections(db, topic, provider, now=now, fresh=fresh, before_call=before_call)
 
 
 def generate_sections(db: Session, topic: Topic, provider=None, *, now: datetime | None = None,
-                      fresh: bool = False) -> ContentItem:
+                      fresh: bool = False, before_call=None) -> ContentItem:
     s = get_settings()
     pack = ev.build(db, topic)
     vendor = [x for x in pack["sources"] if x["kind"] == ev.VENDOR]
     if len(pack["sources"]) < 2 or not vendor:
         raise GenerationFailed("Not enough evidence", {"sources": len(pack["sources"]), "vendor": len(vendor)})
     w = Writer(db, topic, pack, provider)
+    w.before_call = before_call
     kw = topic.keyword
     ref = external_ref(topic)
     started = time.monotonic()

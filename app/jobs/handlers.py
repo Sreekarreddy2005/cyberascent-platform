@@ -1,5 +1,8 @@
 """Job handlers. Each runs inside the transaction that marks the job done, so result and state commit together.
-A handler must be idempotent: running it twice for the same job has the effect of running it once."""
+A handler must be idempotent: running it twice for the same job has the effect of running it once.
+
+A STAGED handler commits at its own stage boundaries instead (it works for minutes, mostly waiting on a model).
+Its last stage stays open, and the worker marks the job done in that same transaction."""
 from collections.abc import Callable
 from datetime import date, timedelta
 
@@ -13,14 +16,17 @@ from app.models import Alert, ContentItem, ContentVersion, Job, Topic
 from app.security import utcnow
 
 HANDLERS: dict[str, Callable[[Session, Job], dict]] = {}
+STAGED: set[str] = set()  # kinds whose handler commits between stages (see the module docstring)
 
 # Channel → publisher. Filled in by later waves (blog: Wave 2, social: Wave 4).
 CONNECTORS: dict[str, Callable[[Session, ContentItem], dict]] = {}
 
 
-def handler(kind: str):
+def handler(kind: str, *, staged: bool = False):
     def wrap(fn):
         HANDLERS[kind] = fn
+        if staged:
+            STAGED.add(kind)
         return fn
     return wrap
 
@@ -139,9 +145,17 @@ def _blog_connector(db: Session, item: ContentItem) -> dict:
 CONNECTORS["blog"] = _blog_connector
 
 
-@handler("blog.generate")
+@handler("blog.generate", staged=True)
 def blog_generate(db: Session, job: Job) -> dict:
-    """Topic approved at Gate 1 → package at Gate 2 (or a failed topic with its report and an alert)."""
+    """Topic approved at Gate 1 → package at Gate 2 (or a failed topic with its report and an alert).
+
+    Staged, so that no database transaction or row lock is held while a model works (9 Dec report §8):
+    1. claim the topic: lock it, check it, mark it "drafting", commit. Portal actions refuse a drafting topic;
+    2. draft: the pipeline commits before every model call (only the evidence page cache is written meanwhile);
+    3. submit: everything after the last model call (the package, the topic's new status, the audit row) stays
+       open, and the worker completes the job in the same transaction, so a lost lease rolls it all back.
+    On an error the topic goes back to "approved" (waiting for its draft), as it did when one transaction
+    rolled back; a crash leaves it "drafting", which the requeued job accepts."""
     from app import gateway
     from app.blog import pipeline
     from app.gateway.jobs import model_failure
@@ -158,15 +172,30 @@ def blog_generate(db: Session, job: Job) -> dict:
             topic.status = "drafted"
             return {"outcome": "skipped", "why": f"package is {current.status if current else 'gone'}"}
     topic.status = "drafting"
+    topic_id = topic.id
+    db.commit()  # stage 1 done: the portal now sees "drafting", and nothing stays locked while the model works
     try:
-        item = pipeline.generate(db, topic, fresh=regen)
+        item = pipeline.generate(db, topic, fresh=regen, before_call=db.commit)
     except pipeline.GenerationFailed as e:
+        db.refresh(topic, with_for_update=True)
         pipeline.fail_topic(db, topic, str(e), e.report)
         return {"outcome": "failed", "why": str(e)}
-    except (gateway.SpendCapReached, gateway.ModelError) as e:
-        raise model_failure(e) from e
+    except Exception as e:
+        db.rollback()
+        back = db.get(Topic, topic_id, with_for_update=True)
+        if back is not None and back.status == "drafting":
+            back.status = "approved"
+        db.commit()
+        if isinstance(e, (gateway.SpendCapReached, gateway.ModelError)):
+            raise model_failure(e) from e
+        raise
     finally:
         gateway.release_models()  # the job is over: give the memory back (one model resident only while working)
+    db.refresh(topic, with_for_update=True)  # item before topic: the order the portal locks them in
+    if topic.status != "drafting":  # another run of this topic (a requeued lease) finished first
+        why = f"topic became {topic.status} while drafting"
+        db.rollback()
+        return {"outcome": "skipped", "why": why}
     topic.status, topic.item_id = "drafted", item.id
     audit.record(db, "blog.package_submitted", actor="agent:blog", entity_type="content", entity_id=item.id,
                  detail={"topic": topic.id})

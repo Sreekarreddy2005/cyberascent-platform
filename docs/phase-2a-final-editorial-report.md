@@ -169,8 +169,8 @@ the range.
 - **Ollama isolation:**
   - Ollama listens on 127.0.0.1 only;
   - the containers reach it through `host.docker.internal`.
-- **Long transactions (finding, not fixed):** a `blog.generate` job runs in one database transaction from start to
-  finish. Observed in `pg_stat_activity`: "idle in transaction" while the model works.
+- **Long transactions (finding; fixed 12 Dec, see the closure note at the end):** a `blog.generate` job runs in one
+  database transaction from start to finish. Observed in `pg_stat_activity`: "idle in transaction" while the model works.
   - **What it holds:** the row lock on its topic and the lock on its own `jobs` row. Its `model_usage` rows stay
     invisible to other sessions until it commits.
   - **Effect today:** a portal action on the same topic waits until the job ends (about 3 minutes now; 16 before).
@@ -318,7 +318,7 @@ reason.
 5. **Mid-week trend topics need a score of 55 or more.** Today no release item reached 55 (Kafka scored 48), so the
    trend topic was proposed by hand at 45, as its rationale records.
 6. **Related articles and a "How we create content" page** need website changes (not authorised).
-7. **Long database transaction per generation job** (§8): reported, not fixed.
+7. **Long database transaction per generation job** (§8): fixed 12 Dec (closure note).
 
 ## 15. Information and approvals needed
 
@@ -354,3 +354,39 @@ No new credentials are needed.
 | Security | **Ready for local and staging** | Signed, idempotent publishing; gates bind versions; CSRF and audit on the new routes; scans clean; one transaction finding (§8) |
 | GitHub submission | **Ready after your review** | Tests and lint green, `pip-audit` clean, secret scan clean. Leave `.vscode/` out. Nothing committed |
 | Production deployment | **Not ready** | D1 host, client approvals, Imunify360 whitelist, live API keys, CR-001 on live, a verified backup |
+
+## Wave 2 closure note (12 Dec 2026)
+
+**Committed and pushed** on 12 Dec with your approval: branch `wave-2` of `cyberascent-platform`, and branch
+`wave-2` of the website repository. Nothing merged or deployed.
+
+**§8 long transaction: fixed.** `blog.generate` now runs in stages:
+1. it claims the topic and commits "drafting" (the portal refuses actions on a drafting topic);
+2. it commits before every model call, so no transaction or row lock is held while the model works;
+3. the package, the topic update and the job completion commit together. The worker checks the lease again under
+   lock first, and a lost lease rolls the submission back.
+
+On a model error the topic goes back to "approved", as before. A crash leaves it "drafting", and the requeued job
+picks it up.
+
+**Evidence:**
+- Tests: 3 new (no lock while the model works, model failure, lost lease); 391 pass. The lock test fails on the
+  old code.
+- Live check on the local stack with the real model: a retry of topic 17 gave item 15 ("Fix SharePoint Framework
+  Errors Without Losing Your Mind"). It is pending, with 0 failed checks, scheduled Mon 21 Dec 9:00 ET, and took
+  1 min 46 s.
+- 26 samples at 4-second intervals during the run: no session idle in transaction, and no row lock on `topics` or
+  `jobs`.
+
+**Packages awaiting your review:** items 12, 10, 13, 11 (§9) and 15.
+
+**Decisions still open (none blocks Wave 2):**
+
+| Item | Current setting |
+|---|---|
+| Weekly autoplanning | Off (`CA_BLOG_AUTOPLAN=false`) until the client has seen one planned week |
+| Hosted writer comparison (< $1) | Not run; needs your approval. Blocks production, not development |
+| Trend threshold (55) and cadence (3 a week) | Client to confirm |
+
+**Status: Wave 2 closed for development.** Production readiness remains as in §16 (host D1, client approvals,
+deploy prerequisites).

@@ -16,6 +16,7 @@ import json
 import logging
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -385,7 +386,10 @@ def check_caps(db: Session, module: str, *, model: str | None = None, worst_case
 
 def generate(db: Session, module: str, prompt: str, *, system: str = "", task: str = "default",
              max_tokens: int | None = None, temperature: float | None = None, schema: dict | None = None,
-             work_ref: str | None = None, provider: Provider | None = None) -> Completion:
+             work_ref: str | None = None, provider: Provider | None = None,
+             before_call: "Callable[[], None] | None" = None) -> Completion:
+    """`before_call` runs after the spend checks and right before the model is asked: a long job passes its
+    session's commit so that no database transaction stays open while the model works."""
     if module not in MODULES:
         raise ValueError(f"Unknown module {module}")
     route = ROUTES.get(task, ROUTES["default"])
@@ -396,6 +400,8 @@ def generate(db: Session, module: str, prompt: str, *, system: str = "", task: s
     worst = (p_in * estimate_tokens(system + prompt) + p_out * max_tokens) / Decimal(1_000_000)
     check_caps(db, module, model=model, worst_case=worst, work_ref=work_ref)
     provider = provider or get_provider(model)
+    if before_call is not None:
+        before_call()
     started = time.monotonic()
     try:
         out = provider.complete(system, prompt, max_tokens, temperature, schema)

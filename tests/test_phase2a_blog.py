@@ -668,3 +668,89 @@ def test_unattributed_salary_is_repaired_with_its_source(db, course, pages, monk
     body = item.current_version.body
     assert "Bureau of Labor Statistics (OEWS, May 2024), the median annual wage" in body
     assert "Testers earn a median" not in body
+
+
+# --- Staged generation job: no transaction or lock held while a model works (12 Dec, 9 Dec report §8) -----------
+
+def _probe(topic_id: int, job_id: int) -> tuple[str, int]:
+    """From another connection, as the portal would: both rows can be locked at once, and no session of this
+    database sits idle inside a transaction."""
+    from sqlalchemy import text
+
+    from app.db import engine
+    with engine().connect() as c:
+        status = c.execute(text("SELECT status FROM topics WHERE id = :i FOR UPDATE NOWAIT"), {"i": topic_id}).scalar()
+        c.execute(text("SELECT id FROM jobs WHERE id = :i FOR UPDATE NOWAIT"), {"i": job_id})
+        idle = c.execute(text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                              "AND state LIKE 'idle in transaction%'")).scalar()
+        c.rollback()
+    return status, idle
+
+
+def _staged_setup(db, monkeypatch, answer):
+    from app.jobs import queue
+    real = pipeline.generate
+    monkeypatch.setattr(pipeline, "generate", lambda db_, t, provider=None, **kw:
+                        real(db_, t, gateway.FakeProvider(answer), **kw))
+    topic = make_topic(db, status="approved")
+    job = queue.enqueue(db, "blog.generate", "gen-staged", {"topic_id": topic.id}, max_attempts=1)
+    ids = topic.id, job.id
+    db.commit()
+    return ids
+
+
+def test_generation_job_holds_no_lock_while_the_model_works(db, course, pages, monkeypatch):
+    from app.db import session_scope
+    from app.jobs.worker import run_one
+    from app.models import ContentItem
+    seen, base = [], responder([])
+
+    def answer(system, prompt, schema):
+        seen.append(_probe(*ids))
+        return base(system, prompt, schema)
+
+    ids = _staged_setup(db, monkeypatch, answer)
+    assert run_one("w")
+    assert seen and set(seen) == {("drafting", 0)}  # the portal sees "drafting"; nothing waits on the job
+    with session_scope() as s:
+        job, topic = s.get(Job, ids[1]), s.get(Topic, ids[0])
+        assert job.status == "succeeded" and job.result["outcome"] == "submitted"
+        assert topic.status == "drafted" and s.get(ContentItem, topic.item_id).status == "pending"
+
+
+def test_generation_job_model_failure_returns_topic_to_approved(db, course, pages, monkeypatch):
+    from app.db import session_scope
+    from app.jobs.worker import run_one
+    from app.models import ContentItem
+
+    def answer(system, prompt, schema):
+        raise gateway.ModelError("model down")
+
+    ids = _staged_setup(db, monkeypatch, answer)
+    assert run_one("w")
+    with session_scope() as s:
+        assert s.get(Topic, ids[0]).status == "approved"  # waiting for its draft, as before the change
+        assert s.get(Job, ids[1]).status == "dead"
+        assert s.scalar(select(ContentItem)) is None
+
+
+def test_generation_job_lost_lease_rolls_back_the_submission(db, course, pages, monkeypatch):
+    from sqlalchemy import text
+
+    from app.db import engine, session_scope
+    from app.jobs.worker import run_one
+    from app.models import ContentItem
+    base = responder([])
+
+    def answer(system, prompt, schema):  # the reaper hands the job to another worker mid-run
+        with engine().begin() as c:
+            c.execute(text("UPDATE jobs SET lease_owner = 'other' WHERE id = :i"), {"i": ids[1]})
+        return base(system, prompt, schema)
+
+    ids = _staged_setup(db, monkeypatch, answer)
+    assert run_one("w")
+    with session_scope() as s:
+        assert s.scalar(select(ContentItem)) is None  # the package and the topic update rolled back together
+        assert s.get(Topic, ids[0]).status == "drafting"  # the job's new owner picks it up from here
+        job = s.get(Job, ids[1])
+        assert job.status == "running" and job.lease_owner == "other"

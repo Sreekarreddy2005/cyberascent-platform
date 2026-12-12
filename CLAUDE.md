@@ -135,10 +135,25 @@ Local development without containers for web/worker: `uv sync`, `docker compose 
 | Course data gaps | Duration missing for 175 of 176 active courses, audience for 151 (+3 whose audience field held topics). Big Data Analytics (60) text still looks cut off (ends ";"), not yet confirmed. Overlaps kept by rule: Data Science 61 / DS with R 63 / R Programming 90 share one syllabus; SQL 4 / 51, DW&BI 7 / 151, SDET 183 / 195, CCNP 10 / 132 |
 | HOLD detection | Matches the full course name only. Describing a held course in other words is not caught; Wave 2 agents must pick courses from REVIEW records, not free text |
 | Approver logins | Uma and Srinivas (marketing_owner) created 8 Dec; each enrols 2FA at first sign-in. Change a password with `set-password EMAIL` |
-| Long job transaction | A `blog.generate` job holds one transaction for its whole run (seen as "idle in transaction" during model calls), so a portal action on the same topic waits for the job. Fix: commit per stage. Not done yet (9 Dec report §8) |
+| Staged generation job | Fixed 12 Dec (was: one transaction for the whole run). `blog.generate` is a *staged* handler (`handlers.STAGED`): it commits "drafting" first, the pipeline commits before every model call (`before_call` hook in `gateway.generate`), and the package, the topic update and the job completion commit together at the end. The worker checks the lease again under lock before completing; a lost lease rolls the submission back. Any new long-running job should follow the same pattern |
 | Connectors | Blog: `app/connectors/website.py`, local test bench only (`CA_WEBSITE_API_URL=http://host.docker.internal:8080` in compose). Social: Wave 4 (out of scope now) |
 
 ## Work log
+
+**12 Dec 2026 — Wave 2 closed: staged generation job** (branch `wave-2`)
+- Fix for the 9 Dec report §8 finding: a `blog.generate` job no longer holds a transaction or row lock while a model
+  works. Stages: claim the topic ("drafting", committed) → draft (commit before every model call) → submit (package,
+  topic and job completion in one transaction). On an error the topic returns to "approved", as before.
+  - `app/jobs/handlers.py`: `handler(kind, staged=True)`, `STAGED`; `blog_generate` rewritten in stages.
+  - `app/jobs/worker.py`: `_run_staged` (lease checked at the start and under lock at the end).
+  - `app/gateway/__init__.py`: `generate(..., before_call=)` runs after the spend checks, before the model call.
+  - `app/blog/pipeline.py`: `generate(..., before_call=)` passed to the writer.
+- Tests: 3 new in `tests/test_phase2a_blog.py` (no lock while the model works, model failure, lost lease). The
+  lock test fails on the old code (`LockNotAvailable` on `topics`). Full suite 391 passed.
+- Live check (local stack, real model): retry of topic 17 → item 15 pending, 0 failed checks, 1 min 46 s. 26
+  samples every 4 s: no session idle in transaction, no row lock on `topics` or `jobs` during the run.
+- Open decisions (not blocking Wave 2): weekly autoplanning stays off (`CA_BLOG_AUTOPLAN=false`); the hosted
+  writer comparison (< $1) awaits approval; the client to confirm the trend threshold (55) and cadence (3 a week).
 
 **12 Dec 2026 — Wave 2 committed and pushed** to branch `wave-2` (from `wave-1`), with the user's approval.
 The entries below marked "not committed" are in that commit. `.vscode/` stays local. Nothing deployed.
@@ -195,7 +210,7 @@ committed). Design: `docs/phase-2a-design-addendum.md` §7. Research: `docs/edit
     - A retry on a topic with a package is now a regeneration.
     - The handler never leaves a topic waiting.
     - Topic 18 was repaired in the local database (audited).
-  - **Long transaction:** a generation job holds one transaction for its whole run (see Known conditions). Not fixed.
+  - **Long transaction:** a generation job held one transaction for its whole run. Fixed 12 Dec (see above).
 - Local data: items 4 and 6–9 rejected as superseded (audited); topic 8 expired; cadence 3 a week (audited).
 - Tests: `tests/test_marketing_blog.py` (30). The full suite passes (388).
 

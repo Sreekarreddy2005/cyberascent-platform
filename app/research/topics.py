@@ -498,7 +498,7 @@ def regenerate(db: Session, item_id: int, user: User, ip: str | None = None) -> 
     if item is None or item.channel != "blog" or item.status not in REGENERATE_FROM:
         raise TopicError("Only a pending, rejected or withdrawn blog package can be regenerated")
     from sqlalchemy.exc import OperationalError
-    try:  # the drafting job holds this row for its whole run: answer at once instead of waiting for it
+    try:  # the drafting job locks this row briefly at its start and end: answer at once instead of waiting
         t = db.scalar(select(Topic).where(Topic.item_id == item.id).with_for_update(nowait=True))
     except OperationalError as e:
         raise TopicError("The agent is drafting this article right now; try again when it has finished") from e

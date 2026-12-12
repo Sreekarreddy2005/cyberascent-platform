@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import SessionLocal
 from app.jobs import queue
-from app.jobs.handlers import HANDLERS
+from app.jobs.handlers import HANDLERS, STAGED
 from app.models import Job
 
 log = logging.getLogger("worker")
@@ -25,17 +25,22 @@ def run_one(worker: str = queue.WORKER_ID) -> bool:
                 return False
             job_id, kind = job.id, job.kind
         try:
-            with db.begin():  # 2. run: result and state commit together
-                job = db.scalar(select(Job).where(Job.id == job_id).with_for_update())
-                if job.status != "running" or job.lease_owner != worker:
-                    return True  # lease lost to the reaper; another worker owns it now
-                fn = HANDLERS.get(kind)
-                if fn is None:
-                    raise queue.PermanentError(f"no handler for job kind '{kind}'")
-                queue.complete(db, job, fn(db, job))
+            if kind in STAGED:
+                if not _run_staged(db, job_id, kind, worker):
+                    return True
+            else:
+                with db.begin():  # 2. run: result and state commit together
+                    job = db.scalar(select(Job).where(Job.id == job_id).with_for_update())
+                    if not _owned(job, worker):
+                        return True  # lease lost to the reaper; another worker owns it now
+                    fn = HANDLERS.get(kind)
+                    if fn is None:
+                        raise queue.PermanentError(f"no handler for job kind '{kind}'")
+                    queue.complete(db, job, fn(db, job))
             log.info("job %s %s done", job_id, kind)
         except Exception as e:  # 3. failure: separate transaction records it
             log.warning("job %s %s failed: %s", job_id, kind, e)
+            db.rollback()  # a staged handler may have left its last stage open
             with db.begin():
                 job = db.scalar(select(Job).where(Job.id == job_id).with_for_update())
                 if job.status == "running":
@@ -43,6 +48,28 @@ def run_one(worker: str = queue.WORKER_ID) -> bool:
         return True
     finally:
         db.close()
+
+
+def _owned(job: Job | None, worker: str) -> bool:
+    return job is not None and job.status == "running" and job.lease_owner == worker
+
+
+def _run_staged(db, job_id: int, kind: str, worker: str) -> bool:
+    """A long job that commits between its stages (handlers.STAGED). The job row is not locked while it runs;
+    the lease is checked at the start and again, under lock, in the final transaction that completes the job, so
+    work done after a lost lease rolls back. Returns False when the lease was lost."""
+    with db.begin():
+        job = db.get(Job, job_id)
+        if not _owned(job, worker):
+            return False
+    result = HANDLERS[kind](db, job)
+    job = db.scalar(select(Job).where(Job.id == job_id).with_for_update().execution_options(populate_existing=True))
+    if not _owned(job, worker):
+        db.rollback()
+        return False
+    queue.complete(db, job, result)
+    db.commit()
+    return True
 
 
 def reap_once() -> int:
