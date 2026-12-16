@@ -11,7 +11,7 @@ from app.permissions import can
 from tests.conftest import make_user
 
 PAGES = {"/overview": "dashboard.view", "/search": "search.view", "/approvals": "approvals.view",
-         "/topics": "approvals.view", "/calendar": "approvals.view",
+         "/topics": "approvals.view", "/calendar": "approvals.view", "/learning": "approvals.view",
          "/knowledge": "knowledge.view", "/usage": "usage.view", "/jobs": "jobs.view", "/audit": "audit.view",
          "/users": "users.manage"}
 

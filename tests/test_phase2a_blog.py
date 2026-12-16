@@ -348,7 +348,10 @@ def site(monkeypatch, tmp_path):
                                              "width": 1, "height": 1, "sha256": hashlib.sha256(data).hexdigest()})
         if path == "/api/v1/posts":
             b = json.loads(raw)
-            state["posts"][b["external_ref"]] = {**b, "state": "draft", "id": 7,
+            prev = state["posts"].get(b["external_ref"], {})
+            keep = b.get("keep_live") is True and prev.get("state") == "published" and not state.get("no_keep_live")
+            state["saves"] = state.get("saves", []) + [{"ref": b["external_ref"], "title": b["title"], "keep": keep}]
+            state["posts"][b["external_ref"]] = {**b, "state": "published" if keep else "draft", "id": 7,
                                                  "preview_url": "http://127.0.0.1:8080/blog-details/7?preview=9.ab",
                                                  "content_sha256": hashlib.sha256(raw).hexdigest()}
             return httpx.Response(200, json=state["posts"][b["external_ref"]])

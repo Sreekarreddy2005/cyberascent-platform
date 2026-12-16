@@ -82,9 +82,14 @@ def candidates_for(intent: str, timing: str, keyword: str, pool: list[dict]) -> 
     return picked or [t for t in pool if intent in t["intents"]] or pool
 
 
-def select(db: Session, intent: str, timing: str, keyword: str, recent: list[str] | None = None) -> dict:
-    """The most suitable template, avoiding the ones used most recently (variety across a week)."""
+def select(db: Session, intent: str, timing: str, keyword: str, recent: list[str] | None = None,
+           prefs: dict[str, int] | None = None) -> dict:
+    """The most suitable template, avoiding the ones used most recently (variety across a week). `prefs` (accepted
+    lessons, learning.template_preferences) moves preferred templates forward and avoided ones back; an avoided
+    template is still used when it is the only suitable one."""
     options = candidates_for(intent, timing, keyword, enabled(db))
+    if prefs:
+        options = sorted(options, key=lambda t: -prefs.get(t["id"], 0))  # stable: suitability order otherwise
     recent = recent or []
     fresh = [t for t in options if t["id"] not in recent]
     if fresh:

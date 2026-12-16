@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}Weekly review{% endblock %}
+{% block heading %}Weekly review{% endblock %}
+{% block question %}How did published posts do, what did the agent learn, and what changes next week?{% endblock %}
+{% block headside %}
+{% if can('approvals.decide') %}
+<form method="post" action="/learning/run"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="btn" data-confirm="Run the weekly review now? It reads Search Console and GA4, proposes lessons and may draft up to two revisions with the local model.">Run review now</button></form>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% set decide = can('approvals.decide') %}
+{% macro scope_label(sc) -%}
+  {%- if sc.get('template') %}{{ tpl_names.get(sc.template, sc.template) }} template{% endif -%}
+  {%- if sc.get('intent') %}{{ sc.intent|capitalize }} topics{% endif -%}
+  {%- if sc.get('pillar') %} in {{ sc.pillar }}{% endif -%}
+{%- endmacro %}
+{% macro effect_list(x) -%}
+  <ul class="hist">
+  {% if x.effect.get('topic_score') %}<li>Topic score <strong>{{ '%+d'|format(x.effect.topic_score) }}</strong>{% if x.confidence == 'low' %} (half while confidence is low){% endif %} for {{ scope_label(x.scope) }}</li>{% endif %}
+  {% if x.effect.get('template') == 'avoid' %}<li>Choose this template <strong>less often</strong> when another one suits the topic</li>{% endif %}
+  {% if x.effect.get('template') == 'prefer' %}<li>Choose this template <strong>more often</strong></li>{% endif %}
+  {% if x.guidance %}<li>Writer instruction: <q>{{ x.guidance }}</q></li>{% endif %}
+  </ul>
+{%- endmacro %}
+
+<div class="tiles">
+  <div class="tile"><div class="tlabel">Posts reviewed</div><div class="tvalue">{{ cards|length }}</div>
+    <div class="tnote">{% if snap %}{{ snap.captured_at|ist }}{% else %}No review yet{% endif %}</div></div>
+  <div class="tile"><div class="tlabel">Need attention</div><div class="tvalue">{{ cards|selectattr('causes')|rejectattr('causes', 'equalto', ['top_performer'])|list|length }}</div>
+    <div class="tnote">A cause was found</div></div>
+  <div class="tile"><div class="tlabel">Lessons waiting for you</div><div class="tvalue">{{ waiting }}</div>
+    <div class="tnote">Nothing changes until you accept</div></div>
+  <div class="tile"><div class="tlabel">Lessons in use</div><div class="tvalue">{{ in_use }}</div>
+    <div class="tnote">Applied to plans and drafts</div></div>
+</div>
+
+<div class="note">The agent reviews every published post each Wednesday, before Thursday's plan. Posts are compared with
+our own posts of the same age, over their first {{ checkpoints|join(', ') }} days. Causes start at 28 days, when search
+data is meaningful; below the thresholds a post is too early to judge.{% if job %} Last review: {{ job.status }}{% if job.finished_at %}, {{ job.finished_at|ist }}{% endif %}.{% endif %}</div>
+
+<section class="card">
+  <div class="chead"><div><h2>Published posts</h2><p class="sub">US search results (Search Console) and reading on the site (GA4), first days after publishing.</p></div></div>
+  {% if cards %}
+  <div class="tablewrap"><table class="rank">
+    <thead><tr><th>Post</th><th class="n">Age</th><th class="n">Window</th><th class="n">US impressions</th><th class="n">Clicks</th><th class="n">CTR</th><th class="n">Position</th><th class="n">Engaged</th><th class="n">Course visits</th><th>Diagnosis</th></tr></thead>
+    <tbody>
+    {% for c in cards|sort(attribute='age', reverse=True) %}
+    <tr>
+      <td><a href="/approvals/{{ c.item_id }}/package">{{ c.title|truncate(60) }}</a>{% if c.revised_at %} <span class="tag">revised</span>{% endif %}</td>
+      <td class="n">{{ c.age }} d</td>
+      <td class="n">{{ (c.stage ~ ' d') if c.stage else 'too early' }}</td>
+      <td class="n">{{ c.impressions|metric if c.get('impressions') is not none else '—' }}</td>
+      <td class="n">{{ c.clicks|metric if c.get('clicks') is not none else '—' }}</td>
+      <td class="n">{{ c.ctr|metric('pct') if c.get('ctr') is not none else '—' }}</td>
+      <td class="n">{{ c.position|metric('pos') if c.get('position') is not none else '—' }}</td>
+      <td class="n">{{ c.engaged|metric if c.get('engaged') is not none else '—' }}</td>
+      <td class="n">{{ c.course_visits|metric if c.get('course_visits') is not none else '—' }}</td>
+      <td>{% for k in c.causes %}<span class="tag {{ 'ok' if k == 'top_performer' else 'bad' }}" title="{{ causes[k][1] }}. Next: {{ causes[k][2] }}">{{ causes[k][0] }}</span> {% else %}<span class="muted">{{ 'No issue found' if c.stage >= 28 else 'Waiting for data' }}</span>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}
+  <div class="empty"><div class="etitle">No published posts to review yet</div>
+    <p>Learning from search starts when agent posts are live. Until then the agent learns from your Gate 2 decisions: rejection reasons, edited headlines and removed sentences.</p></div>
+  {% endif %}
+</section>
+
+<section class="card" id="waiting">
+  <div class="chead"><div><h2>Lessons waiting for your decision</h2><p class="sub">Accepted lessons change topic scores, template choice and the writer's instructions. Each topic and article records the lessons applied to it.</p></div></div>
+  {% set props = lessons|selectattr('status', 'equalto', 'proposed')|list %}
+  {% for x in props %}
+  <article class="acard" id="lesson-{{ x.id }}">
+    <header>
+      <span class="chan">#{{ x.id }} · {{ 'From results' if x.source == 'performance' else 'From approver feedback' }}</span>
+      <span class="tag {{ 'ok' if x.confidence == 'high' else '' }}">{{ x.confidence|capitalize }} confidence</span>
+      <span class="tag">{{ scope_label(x.scope) }}</span>
+    </header>
+    <h3>{{ x.statement }}</h3>
+    <div class="cols">
+      <div><div class="minihead">If you accept</div>{{ effect_list(x) }}</div>
+      <div><div class="minihead">Evidence</div>
+        <ul class="hist sigs">
+        {% for e in (x.evidence.get('posts') or x.evidence.get('items') or [])[:5] %}
+          <li><a href="/approvals/{{ e.item_id }}/package">{{ e.title|truncate(70) }}</a>
+            {% if e.get('impressions') is not none %}<span class="muted">· {{ e.impressions|metric }} impressions, {{ e.clicks|metric }} clicks</span>{% endif %}
+            {% if e.get('note') %}<br><span class="muted">Note: {{ e.note }}</span>{% endif %}</li>
+        {% endfor %}
+        {% for a, b in (x.evidence.get('titles') or [])[-3:] %}<li><span class="muted">{{ a }}</span> → {{ b }}</li>{% endfor %}
+        {% for r in (x.evidence.get('removed') or [])[-3:] %}<li class="muted">Removed: “{{ r|truncate(110) }}”</li>{% endfor %}
+        </ul></div>
+    </div>
+    {% if decide %}
+    <footer class="actions">
+      <form method="post" action="/learning/lessons/{{ x.id }}/accept"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn primary">Accept</button></form>
+      <details class="pop"><summary class="btn">Dismiss</summary>
+        <form method="post" action="/learning/lessons/{{ x.id }}/dismiss" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <label>Why not? <span class="muted">(optional, kept in the audit log)</span><textarea name="note" rows="2"></textarea></label>
+          <button class="btn">Dismiss for 90 days</button></form></details>
+    </footer>
+    {% endif %}
+  </article>
+  {% else %}
+  <p class="muted">Nothing is waiting. New lessons appear after the weekly review.</p>
+  {% endfor %}
+</section>
+
+<div class="grid2">
+<section class="card">
+  <div class="chead"><div><h2>Lessons in use</h2><p class="sub">Applied to every plan and draft until retired.</p></div></div>
+  {% set acc = lessons|selectattr('status', 'equalto', 'accepted')|list %}
+  {% for x in acc %}
+  <div class="acard">
+    <header><span class="chan">#{{ x.id }}</span><span class="tag">{{ scope_label(x.scope) }}</span>
+      <span class="muted small">accepted {{ x.decided_at|ist }}</span></header>
+    <p>{{ x.statement }}</p>{{ effect_list(x) }}
+    {% if decide %}<form method="post" action="/learning/lessons/{{ x.id }}/retire"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn" data-confirm="Retire lesson #{{ x.id }}? Plans and drafts stop using it.">Retire</button></form>{% endif %}
+  </div>
+  {% else %}<p class="muted">No lessons in use yet.</p>{% endfor %}
+</section>
+
+<section class="card">
+  <div class="chead"><div><h2>Revisions of live posts</h2><p class="sub">At most two a week. Each goes through Gate 2 and updates the live post in place, at the same address.</p></div></div>
+  {% if revisions %}
+  <table class="rank"><thead><tr><th>Revision</th><th>Why</th><th>Status</th></tr></thead><tbody>
+  {% for r in revisions %}{% set rm = r.current_version.meta if r.current_version else {} %}
+    <tr><td><a href="/approvals/{{ r.id }}/package">{{ r.current_version.title|truncate(55) if r.current_version else r.external_ref }}</a></td>
+      <td>{{ causes.get(rm.get('revision', {}).get('cause'), ('—',))[0] }} <span class="muted small">({{ rm.get('revision', {}).get('kind', '') }})</span></td>
+      <td><span class="status st-{{ r.status }}">{{ 'applied' if r.status == 'published' else r.status }}</span></td></tr>
+  {% endfor %}</tbody></table>
+  {% else %}<p class="muted">No revisions yet.</p>{% endif %}
+</section>
+</div>
+
+<div class="grid2">
+<section class="card">
+  <div class="chead"><div><h2>Next week ({{ next_week.strftime('%-d %b') }})</h2><p class="sub">Planned on Thursday from US demand, trends and the lessons in use.</p></div>
+    <a class="btn" href="/calendar?week={{ next_week.isoformat() }}">Open calendar</a></div>
+  <ul class="hist">
+  {% for e in upcoming %}<li><span class="muted">{{ e.when.astimezone(tz).strftime('%a %-d %b') }}</span> {{ e.title }} <span class="muted small">· {{ e.status }}</span></li>
+  {% else %}<li class="muted">Nothing planned yet for that week.</li>{% endfor %}
+  </ul>
+  {% if shaped %}
+  <div class="minihead topgap">Topics shaped by lessons</div>
+  <ul class="hist">{% for t in shaped[:8] %}<li><a href="/topics?status=all#topic-{{ t.id }}">{{ t.title|truncate(60) }}</a>
+    <span class="muted small">lessons {% for i in t.evidence.lessons %}#{{ i }}{{ ', ' if not loop.last }}{% endfor %}{% if t.evidence.components.get('learned') %}, score {{ '%+.1f'|format(t.evidence.components.learned) }}{% endif %}</span></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="chead"><div><h2>Score check</h2><p class="sub">Did higher topic scores lead to more US clicks in the first 28 days? Reported monthly; weights change only in a reviewed update.</p></div></div>
+  {% if calib.rho is not none %}
+  <p><strong>{{ '%+.2f'|format(calib.rho) }}</strong> rank correlation over {{ calib.posts }} posts.
+    <span class="muted">{{ 'Scores are a useful guide.' if calib.rho >= 0.3 else ('Scores barely predict results yet.' if calib.rho > -0.1 else 'Scores point the wrong way: review the weights.') }}</span></p>
+  {% else %}
+  <p class="muted">Needs 5 posts with 28 days of search data ({{ calib.posts }} so far).</p>
+  {% endif %}
+</section>
+</div>
+
+{% set old = lessons|selectattr('status', 'in', ['dismissed', 'retired'])|list %}
+{% if old %}
+<details class="card"><summary>Dismissed and retired lessons ({{ old|length }})</summary>
+  <ul class="hist">{% for x in old %}<li><span class="tag">{{ x.status }}</span> #{{ x.id }} {{ x.statement }}{% if x.note %} <span class="muted">· {{ x.note }}</span>{% endif %}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endblock %}

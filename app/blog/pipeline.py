@@ -1109,8 +1109,12 @@ def _slot_for(db: Session, topic: Topic, now: datetime | None) -> datetime:
 
 
 def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetime | None = None,
-                       fresh: bool = False, before_call=None) -> ContentItem:
+                       fresh: bool = False, before_call=None, revision: dict | None = None) -> ContentItem:
+    """`revision` (learning loop): rewrite a live post. Keys: ref (the revision item's external_ref), slug (the live
+    post's, never changed), revision_of (item id), cause, brief (what to change and why). The result is a separate
+    Gate 2 item of kind blog_revision with no publish slot: approving it updates the live post in place."""
     s = get_settings()
+    title = (revision or {}).get("title") or topic.title  # a revision keeps the live headline
     from app.blog import templates as T
     started = time.monotonic()
     pack = ev.build(db, topic, related_pages=2)
@@ -1122,18 +1126,23 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     kw = topic.keyword
     if ev_.get("intent") == "news":  # the keyword of a release-note topic is the headline: name the product
         kw = _core_kw(course_name(pack["course"]["name"]))
-    m = re.search(re.escape(_core_kw(kw)), topic.title, re.IGNORECASE)
+    m = re.search(re.escape(_core_kw(kw)), title, re.IGNORECASE)
     kw_text = m.group(0) if m else nice(_core_kw(kw))
-    facts = compact_facts(pack, f"{kw} {topic.title} {topic.angle or ''}")
+    facts = compact_facts(pack, f"{kw} {title} {topic.angle or ''}")
     pack_small = {**pack, "sources": facts}
     w = MarketingWriter(db, topic, pack_small, provider)
     w.before_call = before_call
-    ref = external_ref(topic)
+    ref = revision["ref"] if revision else external_ref(topic)
+    w.ref = ref
     cp = Checkpoint(Path(s.media_dir) / ref / "checkpoint.json", pack_small)
     if fresh:
         cp.clear()
         cp.data = {"sig": cp.sig}
     pillar = PILLARS.get(_category(db, topic), "IT careers")
+    from app.blog import learning
+    lessons_text, lessons_applied = learning.writer_guidance(db, template=tpl["id"], intent=ev_.get("intent"),
+                                                             pillar=pillar)
+    extra_brief = "".join(f"\n\n{x}" for x in (lessons_text, (revision or {}).get("brief")) if x)
 
     # 1. Writer: the whole article, with its metadata, in one request.
     visual = {"process": "\nVISUAL: <3-5 short labels for the main steps or parts, separated by ' > ', each a "
@@ -1145,8 +1154,8 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     if raw is None:
         prompt = (f"<<FACTS\n{_src_block(facts)}\n<<END\n\n"
                   f"Write a complete blog article in Markdown.\nTitle (already shown as the H1; do not repeat it): "
-                  f"{topic.title}\nMain keyword: {kw_text}. Use it naturally in the first 100 words and in one H2.\n"
-                  f"Angle: {topic.angle or ''}\n\n{T.guidance(tpl)}\n\n"
+                  f"{title}\nMain keyword: {kw_text}. Use it naturally in the first 100 words and in one H2.\n"
+                  f"Angle: {topic.angle or ''}\n\n{T.guidance(tpl)}{extra_brief}\n\n"
                   f"Structure: an opening of two short paragraphs with no heading; then 3-5 sections, each with an "
                   f"engaging, specific H2 (## ...); short paragraphs; a bullet or numbered list where it helps. "
                   f"{table}End with a short H2 section that leaves the reader with one practical next step (not a "
@@ -1169,7 +1178,7 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     if not extra.get("meta_title"):
         w.report["meta_lines_missing"] = raw[-400:]  # what the writer ended with, for diagnosis
     article = _clean_article(article, set(w.by_id))
-    article = normalize_outline(article, topic.title)
+    article = normalize_outline(article, title)
     if w.report.get("truncated"):
         article = _complete_sentences(article)
     intro, secs = split_blocks(article)
@@ -1184,7 +1193,7 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     if not all(extra.get(k) for k in ("meta_title", "meta_description", "question")):
         # Local writers often skip the lines after the article (9 Dec: every live run). Ask the structured model,
         # which is still loaded after verification, so this adds no model switch.
-        extra = {**meta_request(w, topic.title, kw_text, intro, [h for h, _ in secs], tpl),
+        extra = {**meta_request(w, title, kw_text, intro, [h for h, _ in secs], tpl),
                  **{k: v for k, v in extra.items() if v}}
     w.repair(blocks, fails)
     for blk in blocks:
@@ -1204,7 +1213,7 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
                              "items": [{"label": x} for x in labels]}, article_text)
     w.report["diagram"] = "kept" if spec else ("none planned" if tpl["visual"] in ("none", "table")
                                                else f"dropped: {extra.get('visual', '')[:200]}")
-    pics = [images.featured(topic.title, f"{tpl['kicker']} · {pillar}")]
+    pics = [images.featured(title, f"{tpl['kicker']} · {pillar}")]
     if spec:
         pics.append(images.diagram(spec))
     parts = [intro]
@@ -1216,11 +1225,11 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     reading, seen_titles = [], set()
     for sid in used:
         src = w.by_id[sid]
-        title = re.split(r"\s+[|–—]\s+|\s+-\s+", src["title"])[0].strip() or src["publisher"]
-        if src["kind"] == "official_statistic" or title.lower() in seen_titles or len(reading) >= 5:
+        src_title = re.split(r"\s+[|–—]\s+|\s+-\s+", src["title"])[0].strip() or src["publisher"]
+        if src["kind"] == "official_statistic" or src_title.lower() in seen_titles or len(reading) >= 5:
             continue
-        seen_titles.add(title.lower())
-        reading.append(f"- [{title}]({src['url']}) ({src['publisher']})")
+        seen_titles.add(src_title.lower())
+        reading.append(f"- [{src_title}]({src['url']}) ({src['publisher']})")
     if reading:
         body += "\n\n## Further reading\n\n" + "\n".join(reading)
     approved = set(db.scalars(select(Claim.text).where(Claim.kind == "approved", Claim.active.is_(True))))
@@ -1229,7 +1238,8 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     body += "\n\n" + recommendation(db, pack["course"], second, approved, question)
     body_md = re.sub(r"\n{3,}", "\n\n", body).strip()
 
-    slug = _unique_slug(db, slugify(_core_kw(kw) if len(_core_kw(kw)) >= 8 else topic.title), ref)
+    slug = revision["slug"] if revision else \
+        _unique_slug(db, slugify(_core_kw(kw) if len(_core_kw(kw)) >= 8 else title), ref)
     plain_intro = re.sub(r"\s+", " ", render.plain(naturalize(intro, w.by_id)[0])).strip()
     def _candidate(ex: dict) -> tuple[str, str, list[str]]:
         t_raw = re.sub(r"\s+", " ", ex.get("meta_title", "")).strip().strip('"').rstrip(".")
@@ -1237,13 +1247,13 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
         desc_ = re.sub(r"\s+", " ", ex.get("meta_description", "")).strip().strip('"')
         if len(desc_) > 155:
             desc_ = meta_description(desc_, kw)
-        return full_, desc_, meta_problems(full_, desc_, kw, plain_intro + " " + topic.title)
+        return full_, desc_, meta_problems(full_, desc_, kw, plain_intro + " " + title)
 
     full, desc, why = _candidate(extra)
     if why and w.report.get("meta_from") != "structured call":
         # The writer's own lines failed; one structured attempt before the rule fallback.
         w.report["meta_writer_problems"] = why
-        extra2 = meta_request(w, topic.title, kw_text, intro, [h for h, _ in sections], tpl)
+        extra2 = meta_request(w, title, kw_text, intro, [h for h, _ in sections], tpl)
         full, desc, why = _candidate(extra2)
         if not why:
             extra = {**extra, **{k: v for k, v in extra2.items() if k in ("meta_title", "meta_description")}}
@@ -1255,13 +1265,13 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
         pool = [x for x in re.split(r"(?<=[.!?])\s+", plain_intro) if x]
         pool = [x for x in pool if kt_ & terms(x) and not HYPOTHETICAL.match(x)] + \
                [x for x in pool if not (kt_ & terms(x)) or HYPOTHETICAL.match(x)]
-        m_title, m_desc, meta_source = seo_title(topic.title), meta_description(" ".join(pool), kw), "rules"
+        m_title, m_desc, meta_source = seo_title(title), meta_description(" ".join(pool), kw), "rules"
     else:
         m_title, m_desc, meta_source = full, validators.us_spelling(desc)[0], "model"
     tags = clean_tags(extra.get("tags"), kw, pillar)
     courses = [pack["course"]] + ([second] if second else [])
     course_urls = {c["page_url"] for c in courses if c.get("page_url")}
-    checks = (validators.seo(topic.title, m_title, m_desc, slug, kw, body_md, words=tuple(tpl["words"]))
+    checks = (validators.seo(title, m_title, m_desc, slug, kw, body_md, words=tuple(tpl["words"]))
               + validators.link_checks(body_md, allowed_urls={x["url"] for x in pack["sources"]} | site_urls(db),
                                        course_urls=course_urls, media_prefix="/uploaded/blogs/ca-media-")
               + validators.text_checks("\n\n".join([intro] + [b for _, b in sections]),
@@ -1276,7 +1286,7 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     checks.append(validators.check("Closing question and course recommendation present",
                                    question in body_md and pack["course"]["page_url"] in body_md,
                                    question))
-    checks.append(validators.storable_check(title=topic.title, body=body_md, meta_title=m_title,
+    checks.append(validators.storable_check(title=title, body=body_md, meta_title=m_title,
                                             meta_description=m_desc))
     for p in pics:
         checks.append(validators.check(f"Image {p.name}: alt text, size, dimensions",
@@ -1304,8 +1314,13 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
                     "load_seconds": round(sum(st["load_seconds"] for st in stats.values()), 1),
                     "tokens_in": sum(st["tokens_in"] for st in stats.values()),
                     "tokens_out": sum(st["tokens_out"] for st in stats.values()), "resumed": cp.resumed},
-            "brief": {"reader": tpl["audience"], "answer": None}}
-    guard = compliance.run_checks(db, topic.title, body_md, meta)
+            "brief": {"reader": tpl["audience"], "answer": None}, "lessons_applied": lessons_applied}
+    if revision:
+        meta["revision_of"] = revision["revision_of"]
+        meta["revision"] = {"cause": revision["cause"], "kind": "rewrite", "brief": revision.get("brief"),
+                            "queries": revision.get("queries", [])}
+        meta["media_ref"] = ref
+    guard = compliance.run_checks(db, title, body_md, meta)
     blocked = [c for c in checks if not c["ok"] and c["severity"] == "block"] + \
               [dict(c, severity="block") for c in guard if not c["ok"]]
     if blocked:
@@ -1315,11 +1330,15 @@ def generate_marketing(db: Session, topic: Topic, provider=None, *, now: datetim
     for p in pics:
         p.save(Path(s.media_dir) / ref)
     cp.clear()
+    if revision:
+        return approvals.submit(db, external_ref=ref, module="blog", kind="blog_revision", channel="blog",
+                                title=title, body=body_md, meta=meta, author="agent:blog",
+                                rationale=revision.get("rationale") or f"Revision of a live post: {revision['cause']}")
     slot = _slot_for(db, topic, now)
     why_text = (f"{topic.rationale}. Template: {tpl['name']}. Score {topic.score} ({topic.confidence} confidence). "
                 f"{'Time-sensitive' if topic.timing == 'timely' else 'Evergreen'}; proposed for "
                 f"{schedule.fmt_et_pt(slot)}.")
-    return approvals.submit(db, external_ref=ref, module="blog", kind="blog_post", channel="blog", title=topic.title,
+    return approvals.submit(db, external_ref=ref, module="blog", kind="blog_post", channel="blog", title=title,
                             body=body_md, meta=meta, rationale=why_text, scheduled_for=slot, author="agent:blog")
 
 
@@ -1333,6 +1352,7 @@ def generate(db: Session, topic: Topic, provider=None, *, now: datetime | None =
     model call, including the submission, stays in the caller's open transaction."""
     if get_settings().blog_generation_mode != "sections":
         return generate_marketing(db, topic, provider, now=now, fresh=fresh, before_call=before_call)
+    # Accepted lessons reach the single-request writer only; the section-by-section path is kept for long guides.
     return generate_sections(db, topic, provider, now=now, fresh=fresh, before_call=before_call)
 
 

@@ -82,8 +82,9 @@ def reap_once() -> int:
 
 
 def plan_tick() -> None:
-    """Weekly editorial rhythm (only when CA_BLOG_AUTOPLAN is on): next week's plan on the plan day, a light
-    trend check mid-week. Business keys make this idempotent; a missed time runs as soon as the worker is up."""
+    """Weekly editorial rhythm (only when CA_BLOG_AUTOPLAN is on): a light trend check (Tue), the review of
+    published posts with lessons and revisions (Wed, learning.py), then next week's plan (Thu), which uses the
+    lessons accepted by then. Business keys make this idempotent; a missed time runs as soon as the worker is up."""
     from datetime import datetime, timedelta
     from datetime import time as dtime
 
@@ -107,6 +108,8 @@ def plan_tick() -> None:
                                max_attempts=2, run_after=at(s.blog_plan_day))
             queue.enqueue_once(db, "blog.trend_check", f"trend_check:{monday:%G-W%V}", {}, max_attempts=2,
                                run_after=at(s.blog_trend_check_day))
+            queue.enqueue_once(db, "blog.weekly_review", f"weekly_review:{monday:%G-W%V}", {}, max_attempts=2,
+                               run_after=at(s.blog_review_day))
     finally:
         db.close()
 

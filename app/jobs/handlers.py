@@ -135,6 +135,11 @@ def echo(db: Session, job: Job) -> dict:
 def _blog_connector(db: Session, item: ContentItem) -> dict:
     from app.connectors import website
     try:
+        if item.kind == "blog_revision":  # an approved revision updates the live post in place
+            from app.blog import learning
+            result = website.revise(db, item)
+            learning.apply_revision(db, item, result)
+            return result
         return website.publish(db, item)
     except website.PublishError as e:
         raise RetryableError(str(e)) from e
@@ -200,6 +205,57 @@ def blog_generate(db: Session, job: Job) -> dict:
     audit.record(db, "blog.package_submitted", actor="agent:blog", entity_type="content", entity_id=item.id,
                  detail={"topic": topic.id})
     return {"outcome": "submitted", "item_id": item.id}
+
+
+@handler("blog.revise", staged=True)
+def blog_revise(db: Session, job: Job) -> dict:
+    """A proposed revision of a live post (learning loop). Staged like blog.generate: nothing is locked while the
+    model works; the revision item and the job completion commit together. The live post is untouched until the
+    revision passes Gate 2."""
+    from app import gateway
+    from app.blog import learning, pipeline, revise
+    from app.gateway.jobs import model_failure
+    item_id = job.payload["item_id"]
+    item = db.get(ContentItem, item_id)
+    if item is None or item.status != "published" or item.kind != "blog_post":
+        return {"outcome": "skipped", "why": "post is not published"}
+    if any(r.status in ("pending", "approved") for r in learning.revisions_of(db, item_id)):
+        return {"outcome": "skipped", "why": "a revision is already waiting"}
+    db.commit()
+    try:
+        rev = revise.create(db, item, job.payload["cause"], job.payload.get("queries") or [], before_call=db.commit)
+    except (revise.RevisionFailed, pipeline.GenerationFailed) as e:
+        db.rollback()
+        db.execute(insert(Alert).values(
+            kind="blog_revision_failed", dedupe_key=f"blog_revision_failed:{item_id}:{job.id}",
+            message=f"The agent could not draft a revision of post #{item_id} ({job.payload['cause']}): "
+                    f"{str(e)[:200]}. The live post is unchanged.")
+            .on_conflict_do_nothing(index_elements=["dedupe_key"]))
+        audit.record(db, "blog.revision_failed", actor="agent:blog", entity_type="content", entity_id=item_id,
+                     detail={"cause": job.payload["cause"], "why": str(e)[:300],
+                             "report": getattr(e, "report", {})})
+        return {"outcome": "failed", "why": str(e)}
+    except Exception as e:
+        db.rollback()
+        if isinstance(e, (gateway.SpendCapReached, gateway.ModelError)):
+            raise model_failure(e) from e
+        raise
+    finally:
+        gateway.release_models()
+    db.refresh(item, with_for_update=True)
+    if item.status != "published":  # unpublished while the revision was drafted
+        db.rollback()
+        return {"outcome": "skipped", "why": "post was unpublished meanwhile"}
+    audit.record(db, "blog.revision_submitted", actor="agent:blog", entity_type="content", entity_id=rev.id,
+                 detail={"revision_of": item_id, "cause": job.payload["cause"]})
+    return {"outcome": "submitted", "item_id": rev.id, "revision_of": item_id}
+
+
+@handler("blog.weekly_review")
+def blog_weekly_review(db: Session, job: Job) -> dict:
+    """Wednesday: how published posts did, why, the lessons proposed, and up to two revisions (learning.py)."""
+    from app.blog import learning
+    return learning.weekly(db)
 
 
 @handler("research.weekly")

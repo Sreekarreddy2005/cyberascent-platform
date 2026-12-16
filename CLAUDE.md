@@ -60,8 +60,9 @@ app/
                    need keys) and topic scoring + Gate 1
   blog/            evidence pack (seed vendor docs + related pages found from their links, headed passages),
                    staged pipeline (plan → write → edit → verify → repair → metadata, checkpointed), validators,
-                   Markdown render + nh3, branded images, editorial calendar (US ET), cadence, performance
-  connectors/      website.py: the signed publishing API (media, draft, publish, verify, unpublish)
+                   Markdown render + nh3, branded images, editorial calendar (US ET), cadence, performance;
+                   learning.py (weekly review → causes → lessons → revisions) and revise.py (revisions of live posts)
+  connectors/      website.py: the signed publishing API (media, draft, publish, verify, unpublish, in-place revise)
   knowledge/       CSV loaders for courses, claims, brand
   baseline/        Search Console + GA4 read-only capture, tracking-gap check
   analytics.py     dashboard read model (range vs previous range)
@@ -135,10 +136,40 @@ Local development without containers for web/worker: `uv sync`, `docker compose 
 | Course data gaps | Duration missing for 175 of 176 active courses, audience for 151 (+3 whose audience field held topics). Big Data Analytics (60) text still looks cut off (ends ";"), not yet confirmed. Overlaps kept by rule: Data Science 61 / DS with R 63 / R Programming 90 share one syllabus; SQL 4 / 51, DW&BI 7 / 151, SDET 183 / 195, CCNP 10 / 132 |
 | HOLD detection | Matches the full course name only. Describing a held course in other words is not caught; Wave 2 agents must pick courses from REVIEW records, not free text |
 | Approver logins | Uma and Srinivas (marketing_owner) created 8 Dec; each enrols 2FA at first sign-in. Change a password with `set-password EMAIL` |
+| Learning loop | Weekly autoplanning **on** since 12 Dec (user decision; `CA_BLOG_AUTOPLAN=true` in the local `.env`). Tue trend check → **Wed weekly review** (`blog.weekly_review`) → Thu plan. Lessons change nothing until the marketing owner accepts them (Weekly review page); learned topic-score adjustment capped at ±10; at most 2 revisions a week, 28-day cooldown per post. Revisions are separate Gate 2 items (`kind = blog_revision`, `meta.revision_of`) and publish through the website API's `keep_live` (website change on its `wave-2` branch; **must be deployed before the first live revision**, otherwise the connector restores the original text and refuses). Details: `docs/blog-learning-loop.md` |
 | Staged generation job | Fixed 12 Dec (was: one transaction for the whole run). `blog.generate` is a *staged* handler (`handlers.STAGED`): it commits "drafting" first, the pipeline commits before every model call (`before_call` hook in `gateway.generate`), and the package, the topic update and the job completion commit together at the end. The worker checks the lease again under lock before completing; a lost lease rolls the submission back. Any new long-running job should follow the same pattern |
 | Connectors | Blog: `app/connectors/website.py`, local test bench only (`CA_WEBSITE_API_URL=http://host.docker.internal:8080` in compose). Social: Wave 4 (out of scope now) |
 
 ## Work log
+
+**12 Dec 2026 — Blog learning loop; weekly autoplanning switched on** (branch `wave-2`)
+- User decisions: weekly autoplanning on; lessons need the marketing owner's acceptance; the website may get an
+  in-place update for approved revisions (built and tested locally only).
+- Autoplanning on: the missed W51 plan ran at once (its 3 slots were already filled, so nothing added); the W50 trend
+  check found no topic at 55 or more.
+- `app/blog/learning.py` (new): scorecards per published post at 7/28/56 days (same window for every post); rule-based
+  causes (not indexed, little demand, seen-not-clicked, close to page one, readers leave, no course visits, doing
+  well); lessons from results (by intent+pillar, by template) and from Gate 2 feedback (rejection reasons, approver
+  headline rewrites, removed sentences); accepted lessons → topic score (`learned` component, ±10), template
+  preference, writer instructions (max 4, recorded as `meta.lessons_applied` and `topic.evidence.lessons`); revision
+  proposals; score-vs-results check (Spearman, 5+ posts, report only).
+- `app/blog/revise.py` (new): headline-and-description revision (one structured call) or full rewrite (the marketing
+  pipeline with a brief from the cause and the post's US queries, same slug). Overlong descriptions are cut like a
+  new package's (the live check showed `ministral-3:8b` overshooting 155 characters).
+- `performance.py`: also stores each post's top US queries (`blog_url_query`) and blog → course-page visits
+  (`blog_url_course`, GA4 page referrer); revisions are not counted as posts.
+- `pipeline.generate_marketing(..., revision=)`; jobs `blog.revise` (staged) and `blog.weekly_review`;
+  `website.revise` (keep_live; a site without it gets the original text back and the revision is refused);
+  `learning.apply_revision` gives the live post's record the approved text as a new version.
+- Migration `0004`: table `blog_lessons`. Setting `CA_BLOG_REVIEW_DAY` (default `Wed 10:00`).
+- Portal: **Weekly review** page (`/learning`: scorecards, lessons to accept/dismiss/retire, revisions, next week,
+  score check, run now); package page shows a revision's before/after and hides preview, reschedule and regenerate.
+- Tests: `tests/test_learning.py` (17). Full suite 408 passed.
+- Live check (local stack, real models, test bench): e2e copy of item 14 published as item 16 → revision job drafted
+  item 17 (first try failed on a 176-character description: fixed, see above) → approved → website updated the same
+  row in place (id 42, still live, same slug and published_at, new updated_at), platform record v2 → item 16
+  unpublished afterwards (404). The weekly review on local data proposed no lessons, correctly: the 5 rejections are
+  "superseded" housekeeping on pre-template drafts, and there is one approver edit (two needed).
 
 **12 Dec 2026 — Wave 2 closed: staged generation job** (branch `wave-2`)
 - Fix for the 9 Dec report §8 finding: a `blog.generate` job no longer holds a transaction or row lock while a model

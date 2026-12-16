@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     blog_autoplan: bool = False
     blog_plan_day: str = "Thu 10:00"
     blog_trend_check_day: str = "Tue 10:00"
+    blog_review_day: str = "Wed 10:00"  # weekly review of published posts, lessons and revisions
     # Price override in USD per million tokens (input, output). 0 = use the gateway's verified price list;
     # local models are free.
     model_cost_in_per_mtok: float = 0.0

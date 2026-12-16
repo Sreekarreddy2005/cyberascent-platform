@@ -24,7 +24,7 @@ from app.security import utcnow
 WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
 # Jobs that legitimately run for minutes (a local model drafting an article) get a longer lease.
 LONG_LEASES = {"blog.generate": 3600, "research.weekly": 3600, "blog.performance": 1800, "blog.weekly_plan": 3600,
-               "blog.trend_check": 1800}
+               "blog.trend_check": 1800, "blog.revise": 3600, "blog.weekly_review": 1800}
 
 
 class RetryableError(Exception):

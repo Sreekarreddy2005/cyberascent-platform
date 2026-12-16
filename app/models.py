@@ -350,3 +350,32 @@ class Topic(Base):
     reason: Mapped[str | None] = mapped_column(Text)
     item_id: Mapped[int | None] = mapped_column(ForeignKey("content_items.id"))
     created_at: Mapped[datetime] = now_col()
+
+
+# --- Blog learning loop (12 Dec 2026) ---------------------------------------------------------------------
+
+class Lesson(Base):
+    """Something the blog agent learned from published results or approver feedback. It changes planning or
+    writing only once the marketing owner accepts it; every decision is audited."""
+    __tablename__ = "blog_lessons"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(16))  # performance | feedback
+    cause: Mapped[str] = mapped_column(String(32))  # low_demand | weak_snippet | reject_inaccurate | ...
+    scope: Mapped[dict] = mapped_column(JSONB, default=dict)  # template / intent / pillar keys it applies to
+    statement: Mapped[str] = mapped_column(Text)
+    guidance: Mapped[str | None] = mapped_column(Text)  # one instruction for the writer, if any
+    effect: Mapped[dict] = mapped_column(JSONB, default=dict)  # {"topic_score": -5} | {"template": "avoid"}
+    evidence: Mapped[dict] = mapped_column(JSONB, default=dict)
+    confidence: Mapped[str] = mapped_column(String(8))
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    dedupe_key: Mapped[str] = mapped_column(String(160), unique=True)
+    created_at: Mapped[datetime] = now_col()
+    updated_at: Mapped[datetime] = now_col()
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)
+    __table_args__ = (
+        CheckConstraint("status IN ('proposed','accepted','dismissed','retired')", name="ck_lessons_status"),
+        CheckConstraint("confidence IN ('high','medium','low')", name="ck_lessons_confidence"),
+        Index("ix_lessons_status", "status"),
+    )

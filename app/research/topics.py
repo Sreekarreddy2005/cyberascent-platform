@@ -72,6 +72,7 @@ class Candidate:
     signals: list = field(default_factory=list)
     reasons: list = field(default_factory=list)
     excluded: str | None = None
+    lessons: list = field(default_factory=list)  # accepted lesson ids applied to the score
 
     @property
     def score(self) -> float:
@@ -187,8 +188,11 @@ def score(db: Session, cands: list[Candidate]) -> list[Candidate]:
                         .where(Topic.created_at > now - timedelta(days=180),
                                Topic.status.not_in(("rejected", "expired")))).all()
     published = db.scalars(select(ContentItem).where(ContentItem.channel == "blog",
+                                                     ContentItem.kind == "blog_post",
                                                      ContentItem.status.in_(("pending", "approved", "published")),
                                                      ContentItem.is_sample.is_(False))).all()
+    from app.blog import learning
+    lessons = learning.accepted(db)
     for c in cands:
         kt = terms(c.keyword)
         cid = c.course.source_id
@@ -278,6 +282,14 @@ def score(db: Session, cands: list[Candidate]) -> list[Candidate]:
             pen += 20
             c.reasons.append("We already have a blog page on this; consider a refresh instead")
         c.components["penalties"] = -pen
+        # Learned (accepted lessons only, capped at ±10): what earlier posts of this kind achieved.
+        adj, hits = learning.topic_adjustment(lessons, intent=c.intent, pillar=PILLARS.get(c.course.category or "",
+                                                                                         "IT careers"))
+        if hits:
+            c.components["learned"] = adj
+            c.lessons = [x.id for x in hits]
+            c.reasons.append("Lessons " + ", ".join(f"#{x.id}" for x in hits) + f": {adj:+.1f} "
+                             "(results of earlier posts like this)")
     return cands
 
 
@@ -389,13 +401,15 @@ def propose_batch(db: Session, *, limit: int = 6, batch: str | None = None, use_
         if len(chosen) >= limit:
             break
     booked = schedule.taken(db)
+    from app.blog import learning
+    prefs = learning.template_preferences(learning.accepted(db))
     recent_tpl = [e.get("template") for e in db.scalars(
         select(Topic.evidence).where(Topic.created_at > now - timedelta(days=21)).order_by(Topic.created_at))
         if e and e.get("template")]
     free = list(slots or [])
     topics = []
     for c in chosen:
-        tpl = TPL.select(db, c.intent, c.timing, c.keyword, recent_tpl)
+        tpl = TPL.select(db, c.intent, c.timing, c.keyword, recent_tpl, prefs)
         recent_tpl.append(tpl["id"])
         title, angle = write_title(db, c, tpl) if use_model else template_title(c, tpl)
         slot = free.pop(0) if free else schedule.next_slot(db, timing=c.timing, booked=booked)
@@ -406,7 +420,7 @@ def propose_batch(db: Session, *, limit: int = 6, batch: str | None = None, use_
                   rationale="; ".join(c.reasons) or "Ranked by the score components shown",
                   evidence={"components": {k: round(v, 1) for k, v in c.components.items()}, "signals": c.signals,
                             "intent": c.intent, "lane": "new", "proposed_slot": slot.isoformat(),
-                            "template": tpl["id"], "audience": tpl["audience"],
+                            "template": tpl["id"], "audience": tpl["audience"], "lessons": c.lessons,
                             "course": {"id": c.course.source_id, "name": c.course.name,
                                        "page_url": c.course.page_url},
                             "news_url": c.news.url if c.news is not None else None},

@@ -64,6 +64,7 @@
         <li><span class="sl">{{ LABEL[k] }}</span><svg class="sb" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{ LABEL[k] }} {{ val }} of {{ mx }}"><rect width="100" height="8" rx="4" class="bg"/><rect width="{{ [0, (100 * val / mx)]|max|round|int if mx else 0 }}" height="8" rx="4" class="sf"/></svg><span class="sv">{{ val|round|int }}<span class="muted">/{{ mx }}</span></span></li>
       {% endfor %}
       {% if comp.get('penalties') %}<li class="pen"><span class="sl">Penalties</span><span></span><span class="sv">{{ comp.penalties|round|int }}</span></li>{% endif %}
+      {% if comp.get('learned') %}<li class="pen"><span class="sl">Learned</span><span class="muted small">from <a href="/learning">accepted lessons</a></span><span class="sv">{{ '%+d'|format(comp.learned|round|int) }}</span></li>{% endif %}
       </ul>
       <div class="minihead">Why</div>
       <p class="why">{{ t.rationale }}</p>

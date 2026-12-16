@@ -33,7 +33,7 @@ def database():
 
 TABLES = ("topics, research_signals, collector_runs, platform_settings, login_failures, "
           "approvals, content_versions, content_items, jobs, model_usage, spend_caps, alerts, kb_courses, "
-          "kb_claims, kb_brand, metric_rows, baseline_snapshots, user_sessions, audit_log, users")
+          "kb_claims, kb_brand, blog_lessons, metric_rows, baseline_snapshots, user_sessions, audit_log, users")
 
 
 @pytest.fixture(autouse=True)

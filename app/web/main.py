@@ -27,6 +27,7 @@ from app.models import (
     ContentVersion,
     Course,
     Job,
+    Lesson,
     ModelUsage,
     SpendCap,
     User,
@@ -73,6 +74,7 @@ NAV = [
     ("overview", "Overview", "dashboard.view"),
     ("search", "Search visibility", "search.view"),
     ("calendar", "Editorial calendar", "approvals.view"),
+    ("learning", "Weekly review", "approvals.view"),
     ("topics", "Topics (Gate 1)", "approvals.view"),
     ("approvals", "Approvals", "approvals.view"),
     ("knowledge", "Knowledge base", "knowledge.view"),
@@ -149,7 +151,9 @@ def render(ctx: Ctx | None, request: Request, name: str, active: str = "", http_
             alerts = ctx.db.scalar(select(func.count(Alert.id)).where(Alert.acknowledged_at.is_(None))) or 0
         pending = ctx.db.scalar(select(func.count(ContentItem.id)).where(ContentItem.status == "pending")) \
             if ctx.can("approvals.view") else 0
-        kw.setdefault("badges", {"approvals": pending, "usage": alerts})
+        lessons = ctx.db.scalar(select(func.count(Lesson.id)).where(Lesson.status == "proposed")) \
+            if ctx.can("approvals.view") else 0
+        kw.setdefault("badges", {"approvals": pending, "usage": alerts, "learning": lessons})
     return templates.TemplateResponse(request, name, {
         "user": ctx.user if ctx else None, "csrf": ctx.sess.csrf_token if ctx else None, "nav": nav,
         "active": active, "can": (lambda p: ctx.can(p)) if ctx else (lambda p: False), "env": get_settings().env,
@@ -674,6 +678,68 @@ def calendar_plan(request: Request, week: str = Form(...), csrf: str = Form(""),
                                 "for its free slots. They appear here as Planned in a few minutes.")
 
 
+def tpls_library():
+    from app.blog import templates as tpls
+    return tpls.library()
+
+
+@app.get("/learning", response_class=HTMLResponse)
+def learning_page(request: Request, ctx: Ctx = Depends(require("approvals.view"))):
+    """Weekly review: how published posts did and why, the lessons waiting for a decision, revisions, and how
+    the lessons shape next week's plan."""
+    from app.blog import learning, plan
+    from app.models import Topic
+    snap, cards = learning.latest_review(ctx.db)
+    order = {"proposed": 0, "accepted": 1, "dismissed": 2, "retired": 3}
+    lessons = sorted(ctx.db.scalars(select(Lesson)), key=lambda x: (order[x.status], -x.id))
+    revisions = ctx.db.scalars(select(ContentItem).where(ContentItem.kind == "blog_revision")
+                               .order_by(ContentItem.id.desc()).limit(20)).all()
+    nxt = plan.next_week_start()
+    upcoming = plan.entries(ctx.db, nxt)
+    from app.blog import schedule
+    shaped = [t for t in ctx.db.scalars(select(Topic).where(Topic.status.in_(("proposed", "approved", "drafting",
+                                                                               "drafted")))
+                                        .order_by(Topic.id.desc()).limit(40))
+              if (t.evidence or {}).get("lessons")]
+    job = ctx.db.scalar(select(Job).where(Job.kind == "blog.weekly_review").order_by(Job.id.desc()).limit(1))
+    by_id = {x.id: x for x in lessons}
+    return render(ctx, request, "learning.html", "learning", snap=snap, cards=cards, lessons=lessons,
+                  revisions=revisions, upcoming=upcoming, next_week=nxt, shaped=shaped, job=job, by_id=by_id,
+                  causes=learning.CAUSES, calib=learning.calibration(cards), checkpoints=learning.CHECKPOINTS,
+                  waiting=sum(1 for x in lessons if x.status == "proposed"),
+                  in_use=sum(1 for x in lessons if x.status == "accepted"),
+                  tpl_names={t["id"]: t["name"] for t in tpls_library()}, tz=schedule.tz())
+
+
+@app.post("/learning/lessons/{lesson_id}/{decision}")
+def lesson_decide(lesson_id: int, decision: str, request: Request, note: str = Form(""), csrf: str = Form(""),
+                  ctx: Ctx = Depends(require("approvals.decide"))):
+    from app.blog import learning
+    check_csrf(ctx, csrf)
+    try:
+        with ctx.db.begin_nested():
+            x = learning.decide(ctx.db, lesson_id, ctx.user, decision, note, ctx.ip)
+    except ValueError as e:
+        return _back(request, "/learning", str(e), "error")
+    msg = {"accepted": "Lesson accepted. It applies from the next plan and the next draft.",
+           "dismissed": "Lesson dismissed. It is not proposed again for 90 days.",
+           "retired": "Lesson retired. It no longer changes plans or drafts."}[x.status]
+    return _back(request, "/learning", msg)
+
+
+@app.post("/learning/run")
+def learning_run(request: Request, csrf: str = Form(""), ctx: Ctx = Depends(require("approvals.decide"))):
+    """Run the weekly review now (results, lessons, revisions). Double clicks are absorbed by the business key."""
+    check_csrf(ctx, csrf)
+    now = utcnow()
+    _job, created = queue.enqueue_once(ctx.db, "blog.weekly_review",
+                                       f"weekly_review:manual:{now:%Y%m%d%H}{now.minute // 15}", {}, max_attempts=1)
+    if not created:
+        return _back(request, "/learning", "A review is already queued or ran a few minutes ago.", "error")
+    audit.record(ctx.db, "learning.review_requested", user=ctx.user, ip=ctx.ip)
+    return _back(request, "/learning", "Review queued. Results and lessons appear here in a minute or two.")
+
+
 @app.post("/settings/templates")
 def set_templates(request: Request, enabled: list[str] = Form([]), csrf: str = Form(""),
                   ctx: Ctx = Depends(require("approvals.decide"))):
@@ -697,8 +763,9 @@ def _preview_html(item: ContentItem) -> str:
     """The approved HTML with website media paths pointed at the portal's authenticated media route."""
     v = item.current_version
     html = v.meta.get("html", "")
+    ref = v.meta.get("media_ref") or item.external_ref  # a headline-only revision shows the post's own images
     for img in v.meta.get("images", []):
-        html = html.replace(img["path"], f"/media/{item.external_ref}/{img['name']}.png")
+        html = html.replace(img["path"], f"/media/{ref}/{img['name']}.png")
     return html
 
 
@@ -729,8 +796,20 @@ def package_page(item_id: int, request: Request, ctx: Ctx = Depends(require("app
                                                    if i["name"] == "featured"), "")}
     nxt = schedule.next_slot(ctx.db, exclude_item_id=item.id)
     et = item.scheduled_for.astimezone(schedule.tz()) if item.scheduled_for else nxt.astimezone(schedule.tz())
+    live = live_v = None  # a revision: the live post and the text it replaces, for the before/after view
+    if item.kind == "blog_revision":
+        live = ctx.db.get(ContentItem, v.meta.get("revision_of"))
+        live_v = live.current_version if live is not None else None
+        if live is not None and item.status == "published":  # applied: compare with the text it replaced
+            applied = ctx.db.scalar(select(ContentVersion).where(
+                ContentVersion.item_id == live.id, ContentVersion.meta["revised_by_item"].as_integer() == item.id))
+            if applied is not None:
+                live_v = ctx.db.scalar(select(ContentVersion).where(
+                    ContentVersion.item_id == live.id, ContentVersion.version_no == applied.version_no - 1)) or live_v
+    slot = "as soon as approved (updates the live post in place)" if live is not None \
+        else schedule.fmt_et_pt(item.scheduled_for)
     return render(ctx, request, "package.html", "approvals", item=item, v=v, html=Markup(_preview_html(item)),
-                  ld=json.dumps(ld, indent=2), slot=schedule.fmt_et_pt(item.scheduled_for),
+                  ld=json.dumps(ld, indent=2), slot=slot, live=live, live_v=live_v,
                   next_slot=schedule.fmt_et_pt(nxt), et_date=et.strftime("%Y-%m-%d"), et_time=et.strftime("%H:%M"),
                   published=published, reasons=approvals.REJECT_REASONS)
 

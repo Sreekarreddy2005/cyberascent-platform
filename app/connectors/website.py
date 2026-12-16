@@ -153,6 +153,9 @@ def preview(db: Session, item: ContentItem, client: Client | None = None) -> str
     m = v.meta
     if m.get("type") != "blog_package":
         raise PublishRefused("Not a blog package")
+    if item.kind == "blog_revision":
+        raise PublishRefused("A revision of a live post cannot be previewed on the website (it would create a "
+                             "second post at the same address). Compare it with the live version on this page.")
     if item.status == "published":
         raise PublishRefused("This post is live; previewing would return it to draft. Unpublish it first.")
     client = client or Client()
@@ -187,6 +190,42 @@ def publish(db: Session, item: ContentItem, client: Client | None = None) -> dic
         audit.record(db, "publish.verification_failed", actor="system:worker", entity_type="content",
                      entity_id=item.id, detail=result)
     return {"channel": "blog", **result}
+
+
+def revise(db: Session, revision: ContentItem, client: Client | None = None) -> dict:
+    """Apply an approved revision (kind blog_revision) to the live post in place: same external_ref, same slug,
+    `keep_live` so the website does not return it to draft. If the website answers with a draft (a site without
+    keep_live support), the original approved text is saved and published again at once and the revision is
+    refused, so a live post is never left offline or showing text the platform does not record as live."""
+    v = revision.current_version
+    m = v.meta
+    original = db.get(ContentItem, m.get("revision_of"))
+    if m.get("type") != "blog_package" or original is None:
+        raise PublishRefused("Not a revision of a blog post")
+    if original.status != "published":
+        raise PublishRefused("The original post is not published; a revision only updates a live post")
+    if original.current_version.meta.get("slug") != m["slug"]:
+        raise PublishRefused("A revision must keep the live post's address")
+    client = client or Client()
+    ref = original.external_ref
+    if client.call("GET", f"/api/v1/posts/{ref}").get("state") != "published":
+        raise PublishRefused("The website does not show the original post as published; revision refused")
+    body = _post_body(ref, v.title, m, _upload_images(client, m.get("media_ref") or revision.external_ref, m))
+    body["keep_live"] = True
+    saved = client.call("POST", "/api/v1/posts", body)
+    if saved.get("state") != "published":
+        ov = original.current_version
+        om = ov.meta
+        client.call("POST", "/api/v1/posts",
+                    _post_body(ref, ov.title, om, _upload_images(client, om.get("media_ref") or ref, om)))
+        client.call("POST", f"/api/v1/posts/{ref}/publish")
+        raise PublishRefused("The website does not support in-place updates yet (keep_live). The live post was "
+                             "restored to its approved text at once; deploy the website API change first.")
+    result = verify(client, ref, m["slug"], saved.get("content_sha256"))
+    if not result["verified"]:
+        audit.record(db, "publish.verification_failed", actor="system:worker", entity_type="content",
+                     entity_id=revision.id, detail=result)
+    return {"channel": "blog", "revision_of": original.id, **result}
 
 
 def unpublish(db: Session, item: ContentItem, client: Client | None = None) -> dict:

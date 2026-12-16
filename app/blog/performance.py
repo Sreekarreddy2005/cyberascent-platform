@@ -2,7 +2,9 @@
 
 Read-only. Search Console (US only: country = usa) gives daily clicks and impressions per post URL; GA4 gives
 engaged sessions per page path; URL Inspection is run once on day 3 and once on day 10 after publishing.
-Everything lands in a `blog_perf` snapshot (metric_rows), so history accumulates week by week.
+Everything lands in a `blog_perf` snapshot (metric_rows), so history accumulates week by week. Since 12 Dec it
+also keeps each post's top US search queries (`blog_url_query`, what people searched when they saw it) and the
+visits it sent to course pages (`blog_url_course`, GA4 page referrer), which the weekly review (learning.py) reads.
 
 Decay rule (deliberately simple, revisited at the monthly calibration): a post at least 8 weeks old whose US clicks
 over the last 28 days fell 30% or more against the 28 days before, with at least 100 US impressions in that earlier
@@ -28,7 +30,9 @@ INSPECT_ON_DAYS = (3, 10)
 
 
 def published_posts(db: Session) -> list[tuple[ContentItem, str]]:
+    # Revisions (kind blog_revision) are applied to the original post: counting them too would double its numbers.
     items = db.scalars(select(ContentItem).where(ContentItem.channel == "blog", ContentItem.status == "published",
+                                                 ContentItem.kind == "blog_post",
                                                  ContentItem.is_sample.is_(False))).all()
     return [(i, i.current_version.meta.get("canonical_url")) for i in items
             if i.current_version and i.current_version.meta.get("canonical_url")]
@@ -61,6 +65,10 @@ def collect(db: Session, *, gsc=None, ga4=None, today: date | None = None) -> di
                              values={"clicks": r["clicks"], "impressions": r["impressions"],
                                      "position": r["position"], "item_id": item.id}))
             rows += 1
+        for r in capture._gsc_query(gsc, site, end - timedelta(days=27), end, ["query"], 50, filters=flt):
+            db.add(MetricRow(snapshot_id=snap.id, grain="blog_url_query", key=url, day=end,
+                             values={"query": r["keys"][0], "clicks": r["clicks"], "impressions": r["impressions"],
+                                     "position": r["position"], "item_id": item.id}))
         age = (today - _published_on(item)).days
         if age in INSPECT_ON_DAYS or (age > max(INSPECT_ON_DAYS) and not _inspected(db, url)):
             res = gsc.urlInspection().index().inspect(body={"inspectionUrl": url, "siteUrl": site}).execute()
@@ -78,6 +86,17 @@ def collect(db: Session, *, gsc=None, ga4=None, today: date | None = None) -> di
                 d = keys[0]
                 db.add(MetricRow(snapshot_id=snap.id, grain="blog_url_ga4", key=paths[keys[1]],
                                  day=date(int(d[:4]), int(d[4:6]), int(d[6:])), values=v))
+        # Blog → course: course-page views whose referrer is one of our posts (the conversion step we can see now).
+        for keys, v in capture._ga_report(ga4, get_settings().ga4_property, ["date", "pageReferrer", "pagePath"],
+                                          ["screenPageViews"], start=start.isoformat(), end=end.isoformat(),
+                                          limit=100000):
+            ref = keys[1].split("?", 1)[0].rstrip("/")
+            url = next((u for u in paths.values() if u.rstrip("/") == ref), None)
+            if url and keys[2].startswith("/course/"):
+                d = keys[0]
+                db.add(MetricRow(snapshot_id=snap.id, grain="blog_url_course", key=url,
+                                 day=date(int(d[:4]), int(d[4:6]), int(d[6:])),
+                                 values={"views": v.get("screenPageViews", 0), "course_path": keys[2]}))
     except Exception as e:  # noqa: BLE001 — GA4 is a second source; Search Console data is still kept
         snap.summary = {**snap.summary, "ga4_error": f"{type(e).__name__}: {str(e)[:200]}"}
     snap.summary = {**snap.summary, "gsc_rows": rows, "site": site}

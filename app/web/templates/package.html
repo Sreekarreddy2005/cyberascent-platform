@@ -16,20 +16,35 @@
   </div>
   <div class="row topgap">
     <div><div class="minihead">Publish time</div><strong>{{ slot }}</strong>
-      {% if item.status == 'pending' %}<div class="muted small">Approving binds this time. Next free slot: {{ next_slot }}</div>{% endif %}</div>
+      {% if item.status == 'pending' and not live %}<div class="muted small">Approving binds this time. Next free slot: {{ next_slot }}</div>{% endif %}</div>
   </div>
+  {% if live %}{% set rv = m.get('revision', {}) %}{% set lv = live_v %}
+  <div class="note topgap"><strong>Revision of a live post:</strong> <a href="/approvals/{{ live.id }}/package">{{ lv.title }}</a>
+    ({{ live.status }}). Why: {{ item.rationale }}
+    <table class="rank topgap"><thead><tr><th></th><th>{{ 'Before' if item.status == 'published' else 'Live now' }}</th><th>This revision</th></tr></thead><tbody>
+      <tr><td class="muted">Headline</td><td>{{ lv.title }}</td><td>{{ v.title }}</td></tr>
+      <tr><td class="muted">Search title</td><td>{{ lv.meta.get('meta_title') }}</td><td>{{ m.get('meta_title') }}</td></tr>
+      <tr><td class="muted">Search description</td><td>{{ lv.meta.get('meta_description') }}</td><td>{{ m.get('meta_description') }}</td></tr>
+      <tr><td class="muted">Article</td><td>{{ lv.meta.get('word_count', '—') }} words</td><td>{{ 'unchanged' if v.body == lv.body else (m.get('word_count', '—') ~ ' words, rewritten') }}</td></tr>
+      <tr><td class="muted">Address</td><td colspan="2">{{ lv.meta.get('canonical_url') }} <span class="muted">(never changes)</span></td></tr>
+    </tbody></table>
+    {% if rv.get('queries') %}<div class="minihead topgap">US searches it appears for</div>
+    <ul class="hist">{% for q in rv.queries[:6] %}<li>“{{ q['query'] }}” <span class="muted">· {{ q['impressions']|metric }} impressions, {{ q['clicks']|metric }} clicks, position {{ q['position']|metric('pos') }}</span></li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endif %}
   {% if failed and item.status == 'pending' %}
   <div class="needs topgap"><strong>Needs your review.</strong> {{ failed|length }} brand or compliance rule{{ 's' if failed|length > 1 }} failed. Edit the text to check again.</div>
   {% endif %}
   {% if decide %}
   <footer class="actions">
-    {% if item.status != 'published' %}
+    {% if item.status != 'published' and not live %}
       <form method="post" action="/approvals/{{ item.id }}/preview" target="_blank"><input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="btn" title="Saves this version as a draft on the website and opens its private preview link">Preview on website ↗</button></form>
     {% endif %}
     {% if item.status == 'pending' %}
       <form method="post" action="/approvals/{{ item.id }}/approve"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
-        <button class="btn primary" {{ 'disabled title="Fix the failed rule first"'|safe if failed }} data-confirm="Approve version {{ v.version_no }} to publish {{ slot }}?">Approve version {{ v.version_no }} for {{ slot }}</button></form>
+        <button class="btn primary" {{ 'disabled title="Fix the failed rule first"'|safe if failed }} data-confirm="Approve version {{ v.version_no }} to publish {{ slot }}?">{% if live %}Approve and update the live post{% else %}Approve version {{ v.version_no }} for {{ slot }}{% endif %}</button></form>
+      {% if not live %}
       <details class="pop"><summary class="btn">Change time</summary>
         <form method="post" action="/approvals/{{ item.id }}/schedule" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
           <label>Date (US Eastern)<input type="date" name="date_et" value="{{ et_date }}" required></label>
@@ -37,6 +52,7 @@
           <button class="btn">Save time</button>
           <span class="muted small">Weekdays only, not on US federal holidays, at least 48 hours from another post, within the weekly cadence.</span>
         </form></details>
+      {% endif %}
       <details class="pop"><summary class="btn">Edit text</summary>
         <form method="post" action="/approvals/{{ item.id }}/edit" class="stack editform"><input type="hidden" name="csrf" value="{{ csrf }}">
           <label>Title<input name="title" value="{{ v.title }}" maxlength="300" required></label>
@@ -50,18 +66,24 @@
           <label>Note for the agent <span class="muted">(optional)</span><textarea name="note" rows="2"></textarea></label>
           <button class="btn danger">Reject</button>
         </form></details>
+      {% if not live %}
       <form method="post" action="/approvals/{{ item.id }}/regenerate"><input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="btn" data-confirm="Draft this article again from the same topic? The new draft becomes version {{ v.version_no + 1 }} for review.">Regenerate</button></form>
+      {% endif %}
     {% elif item.status == 'approved' %}
       <span class="muted">Approved. It publishes automatically at {{ slot }}, and only this version.</span>
       <form method="post" action="/approvals/{{ item.id }}/reopen"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Reopen</button></form>
+    {% elif item.status == 'published' and live %}
+      <span class="muted">Applied to the live post. Its record now shows this text as the newest version.</span>
     {% elif item.status == 'published' %}
       <form method="post" action="/approvals/{{ item.id }}/unpublish"><input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="btn danger" data-confirm="Return this post to draft on the website? It stops being public; nothing is deleted.">Unpublish</button></form>
     {% elif item.status == 'rejected' %}
       <form method="post" action="/approvals/{{ item.id }}/reopen"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Reopen</button></form>
+      {% if not live %}
       <form method="post" action="/approvals/{{ item.id }}/regenerate"><input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="btn" data-confirm="Draft this article again from the same topic? The new draft becomes version {{ v.version_no + 1 }} for review.">Regenerate</button></form>
+      {% endif %}
     {% elif item.status == 'withdrawn' %}
       <span class="muted">Withdrawn: back to draft on the website.</span>
       <form method="post" action="/approvals/{{ item.id }}/regenerate"><input type="hidden" name="csrf" value="{{ csrf }}">
