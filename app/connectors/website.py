@@ -36,8 +36,8 @@ class PublishRefused(Exception):
     """Must not be retried: configuration or policy refuses this publish."""
 
 
-def _key() -> tuple[str, str]:
-    p = Path(get_settings().website_key_file)
+def _key(key_file: str | None = None) -> tuple[str, str]:
+    p = Path(key_file or get_settings().website_key_file)
     try:
         d = json.loads(p.read_text())
     except FileNotFoundError:
@@ -47,22 +47,32 @@ def _key() -> tuple[str, str]:
     return d["key_id"], d["secret"]
 
 
-def _base() -> str:
+def is_live_target() -> bool:
+    return (urlsplit(get_settings().website_api_url).hostname or "").lower().endswith("cyberascent.com")
+
+
+def _base(purpose: str = "publish") -> str:
     s = get_settings()
-    host = (urlsplit(s.website_api_url).hostname or "").lower()
-    if host.endswith("cyberascent.com") and not (s.env == "production" and s.allow_live_publish):
+    if purpose == "seo":
+        if is_live_target() and not (s.env == "production" and s.allow_live_seo_execution):
+            raise PublishRefused("Automated SEO changes on the live website are disabled: they need the client's "
+                                 "written approval, CA_ENV=production and CA_ALLOW_LIVE_SEO_EXECUTION=true")
+    elif is_live_target() and not (s.env == "production" and s.allow_live_publish):
         raise PublishRefused("Publishing to the live website is disabled: it needs the client's written approval, "
                              "CA_ENV=production and CA_ALLOW_LIVE_PUBLISH=true")
     return s.website_api_url.rstrip("/")
 
 
 class Client:
-    def __init__(self, transport: httpx.BaseTransport | None = None):
-        self.base = _base()
-        self.kid, self.secret = _key()
+    """purpose="publish" uses the publishing key; purpose="seo" uses the SEO executor's own key (seo scope only)."""
+
+    def __init__(self, transport: httpx.BaseTransport | None = None, purpose: str = "publish"):
+        self.base = _base(purpose)
+        self.kid, self.secret = _key(get_settings().website_seo_key_file if purpose == "seo" else None)
         self.http = httpx.Client(base_url=self.base, timeout=30, transport=transport, follow_redirects=False)
 
-    def call(self, method: str, path: str, body: dict | None = None) -> dict:
+    def call(self, method: str, path: str, body: dict | None = None, allow: tuple[int, ...] = ()) -> dict:
+        """Signed call. Statuses in `allow` are returned (with "_status") instead of raised."""
         raw = b"" if body is None else json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
         ts = str(int(time.time()))
         sig = hmac.new(self.secret.encode(), ts.encode() + b"." + method.encode() + b"." + path.encode() + b"." + raw,
@@ -77,6 +87,8 @@ class Client:
             data = r.json()
         except ValueError:
             data = {"_raw": r.text[:200]}
+        if r.status_code in allow:
+            return {**data, "_status": r.status_code}
         if r.status_code in (429, 500, 502, 503, 504):
             raise PublishError(f"{method} {path}: HTTP {r.status_code} {data.get('code', '')}")
         if r.status_code >= 400:
@@ -87,6 +99,14 @@ class Client:
     def page(self, path: str) -> tuple[int, str]:
         r = self.http.get(path)
         return r.status_code, r.text
+
+    def head_location(self, path: str) -> tuple[int, str | None]:
+        """Status and Location of a page, without following redirects."""
+        try:
+            r = self.http.get(path)
+        except httpx.HTTPError as e:
+            raise PublishError(f"Website unreachable: {type(e).__name__}") from e
+        return r.status_code, r.headers.get("location")
 
 
 def _local_path(url: str) -> str:

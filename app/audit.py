@@ -2,6 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog, User
+from app.redact import redact_obj
 
 
 def record(db: Session, action: str, *, user: User | None = None, actor: str | None = None,
@@ -14,4 +15,4 @@ def record(db: Session, action: str, *, user: User | None = None, actor: str | N
             actor or "system")
     db.add(AuditLog(actor_type=actor_type, actor_id=actor_id, actor_label=label, action=action,
                     entity_type=entity_type, entity_id=None if entity_id is None else str(entity_id),
-                    detail=detail or {}, ip=ip))
+                    detail=redact_obj(detail or {}), ip=ip))

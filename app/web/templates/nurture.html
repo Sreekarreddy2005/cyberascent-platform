@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Webinar & follow-up{% endblock %}
+{% block heading %}Webinar and follow-up{% endblock %}
+{% block question %}Do webinar sign-ups and follow-up messages turn into enquiries?{% endblock %}
+{% block content %}
+{{ empty('Arrives with Waves 5 and 6', 'This view reports registrations, attendance, follow-up messages and the enquiries they produce. It fills in once the lead write path (Wave 5) and the webinar and WhatsApp flows (Wave 6) are live. Nothing is estimated in the meantime.') }}
+<section class="card">
+  <div class="chead"><div><h2>What it will show</h2></div></div>
+  <ul class="small">
+    <li>Registrations and attendance per webinar, by source campaign (UTM standard in place now)</li>
+    <li>Follow-up messages sent, opened and answered; opt-outs</li>
+    <li>Enquiries and enrolments traced to a webinar, against the GA4 total, with the variance</li>
+  </ul>
+  <p class="foot">Any action on the WhatsApp number needs the client's written authorisation on file first.</p>
+</section>
+{% endblock %}

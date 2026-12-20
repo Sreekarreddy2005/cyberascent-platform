@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Topic card",
+  "description": "One planned blog topic, submitted for Gate 1 approval.",
+  "type": "object",
+  "required": ["title", "angle", "keyword", "intent", "timing", "template", "course_id", "score", "components",
+               "confidence", "signals", "reasons"],
+  "properties": {
+    "title": {"type": "string", "maxLength": 120},
+    "angle": {"type": "string", "maxLength": 300},
+    "reader": {"type": "string"},
+    "keyword": {"type": "string"},
+    "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
+    "intent": {"enum": ["comparison", "career", "commercial", "explainer", "news"]},
+    "timing": {"enum": ["evergreen", "timely"]},
+    "template": {"enum": ["trend", "explainer", "career", "how_to", "comparison", "mistakes"]},
+    "course_id": {"type": "integer", "description": "source_id of a promotable (REVIEW) course."},
+    "pillar": {"type": "string"},
+    "score": {"type": "number", "minimum": 0, "maximum": 100},
+    "components": {"type": "object", "additionalProperties": {"type": "number"}},
+    "confidence": {"enum": ["high", "medium", "low"]},
+    "signals": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["source", "label"],
+        "properties": {
+          "source": {"type": "string"},
+          "label": {"type": "string"},
+          "value": {"type": ["number", "null"]},
+          "url": {"type": ["string", "null"]},
+          "us": {"type": "boolean"}
+        }
+      }
+    },
+    "slot": {"type": ["string", "null"], "format": "date-time"},
+    "reasons": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+    "excluded": {"type": ["string", "null"], "description": "Why the candidate waits, if it does."}
+  }
+}

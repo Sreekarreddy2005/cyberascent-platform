@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}AI answer panel{% endblock %}
+{% block heading %}AI answer panel · {{ p.panel }}{% endblock %}
+{% block question %}When US learners ask an assistant about our niches, are we named, recommended or cited?{% endblock %}
+{% block headside %}<a class="btn" href="/visibility">← Search & AI visibility</a>{% endblock %}
+{% block content %}
+<div class="note">Ask each question in the assistant's own app (signed out, US English), then paste the full answer here with the assistant's name. The platform finds our name, our links, competitors and sources. Answers vary from run to run: read the shares, not single answers. No ranking or citation is guaranteed.</div>
+{% if p.panels|length > 1 %}<div class="filters"><span class="flabel">Month</span>{% for x in p.panels %}<a class="pill {{ 'on' if x == p.panel }}" href="/visibility/panel?panel={{ x }}">{{ x }}</a>{% endfor %}</div>{% endif %}
+<section class="tiles">
+  <div class="tile"><div class="tlabel">Answers recorded</div><div class="tvalue">{{ p.answers }}</div><div class="tnote">{{ p.asked }} of {{ p.questions|length }} questions</div></div>
+  <div class="tile"><div class="tlabel">CyberAscent mentioned</div><div class="tvalue">{{ ('%.0f'|format(100 * p.mention_rate) ~ '%') if p.mention_rate is not none else '—' }}</div></div>
+  <div class="tile"><div class="tlabel">Recommended</div><div class="tvalue">{{ ('%.0f'|format(100 * p.recommend_rate) ~ '%') if p.recommend_rate is not none else '—' }}</div></div>
+  <div class="tile"><div class="tlabel">Linked to our site</div><div class="tvalue">{{ ('%.0f'|format(100 * p.cite_rate) ~ '%') if p.cite_rate is not none else '—' }}</div></div>
+</section>
+{% if p.competitors or p.sources %}
+<div class="grid2">
+  <section class="card"><div class="chead"><div><h2>Named in answers</h2></div></div>
+    <table class="rank"><tbody>{% for c, n in p.competitors %}<tr><td>{{ c }}</td><td class="n">{{ n }}</td></tr>{% endfor %}</tbody></table></section>
+  <section class="card"><div class="chead"><div><h2>Sources the assistants used</h2></div></div>
+    <table class="rank"><tbody>{% for s, n in p.sources %}<tr><td class="path">{{ s }}</td><td class="n">{{ n }}</td></tr>{% endfor %}</tbody></table></section>
+</div>
+{% endif %}
+<section class="card">
+  <div class="chead"><div><h2>Questions</h2></div></div>
+  <div class="tablewrap"><table class="rank">
+    <thead><tr><th>Family</th><th>Question</th><th>Answers this month</th>{% if can('seo.manage') %}<th>Record an answer</th>{% endif %}</tr></thead>
+    <tbody>{% for q in p.questions %}{% set runs = p.by_question.get(q.id, []) %}<tr>
+      <td>{{ q.family|replace('_', ' ') }}</td><td>{{ q.text }}</td>
+      <td class="small">{% for r in runs %}<div>{{ p.providers.get(r.provider, r.provider) }}: {% if r.recommended %}<span class="tag ok">recommended</span>{% elif r.mentioned %}<span class="tag ok">mentioned</span>{% else %}<span class="tag">not named</span>{% endif %}{% if r.cited %} <span class="tag ok">linked</span>{% endif %}</div>{% else %}<span class="muted">—</span>{% endfor %}</td>
+      {% if can('seo.manage') %}<td><details class="pop"><summary class="btn small">Add</summary>
+        <form method="post" action="/visibility/panel" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="question_id" value="{{ q.id }}">
+          <label>Assistant<select name="provider">{% for k, v in p.providers.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+          <label>Model or mode <span class="muted">(optional)</span><input name="model" maxlength="80"></label>
+          <label>Full answer, with links<textarea name="answer" rows="6" required></textarea></label>
+          <button class="btn primary">Record</button></form></details></td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

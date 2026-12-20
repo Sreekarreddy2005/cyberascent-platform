@@ -1,0 +1,37 @@
+# Production overrides. PREPARED, NOT DEPLOYED: production needs the client's written approval and the user's word.
+#
+#   docker compose -f compose.yml -f compose.prod.yml up -d
+#
+# What changes from compose.yml (docs/production-deployment-plan.md):
+# - CA_ENV=production (secure cookies, HSTS). Live writes still need their own flags in .env:
+#   CA_ALLOW_LIVE_PUBLISH and CA_ALLOW_LIVE_SEO_EXECUTION stay false until each approval.
+# - The website is the live site over HTTPS; the database port is not published at all; UTC in the database.
+# - The portal sits behind a TLS reverse proxy on the same host (Caddy or nginx) that connects to 127.0.0.1:8000.
+#   Only local processes can reach that port, so forwarded headers are trusted from any address that gets there;
+#   the real visitor address then reaches the login rate limit and the audit log.
+# - host.docker.internal is mapped on Linux for a model server on the host (decision D1; Ollama by default).
+
+x-prod-env: &prod-env
+  CA_ENV: production
+  CA_WEBSITE_API_URL: https://www.cyberascent.com
+  CA_OLLAMA_URL: ${CA_OLLAMA_URL:-http://host.docker.internal:11434}
+
+services:
+  db:
+    environment:
+      TZ: UTC
+    ports: !reset []
+
+  migrate:
+    environment: *prod-env
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  web:
+    environment: *prod-env
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    command: ["uvicorn", "app.web.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+
+  worker:
+    environment: *prod-env
+    extra_hosts: ["host.docker.internal:host-gateway"]

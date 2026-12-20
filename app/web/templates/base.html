@@ -29,6 +29,7 @@
   <main class="main">
     {% set f = get_flash(request) %}
     {% if f %}<div class="flash {{ f.k }}" role="status">{{ f.m }}</div>{% endif %}
+    {% if worker_state and worker_state.state == 'stalled' %}<div class="flash error" role="alert">Background work is {{ worker_state.oldest_due_minutes }} minutes behind: scheduled changes, data collection and publishing are waiting. {% if can('jobs.view') %}<a href="/jobs">See Jobs</a>{% endif %}</div>{% endif %}
     <header class="pagehead">
       <div>
         <h1>{% block heading %}{% endblock %}</h1>

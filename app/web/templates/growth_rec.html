@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Recommendation{% endblock %}
+{% block heading %}{{ rec.title }}{% endblock %}
+{% block question %}{{ KIND_LABELS.get(rec.kind, rec.kind) }} · {{ BUCKET_LABELS[rec.bucket] }}{% if family %} · {{ family.label }} (Tier {{ family.tier }}){% endif %} · score {{ '%.0f'|format(rec.score) }}{% endblock %}
+{% block headside %}<a class="btn" href="/growth">← All recommendations</a>{% endblock %}
+{% block content %}
+{% set changes = rec.proposal.get('changes', []) %}
+{% if rec.status != 'proposed' %}
+<div class="note">This recommendation is <strong>{{ rec.status|replace('_', ' ') }}</strong>.
+  {% if item %}<a href="/growth/ticket/{{ item.id }}">Open ticket #{{ item.id }} →</a>{% endif %}
+  {% if rec.topic_id %}<a href="/topics?status=all">Topic #{{ rec.topic_id }} in Gate 1 →</a>{% endif %}</div>
+{% endif %}
+
+<div class="grid2">
+<section class="card">
+  <div class="chead"><div><h2>The issue</h2></div></div>
+  <p>{{ rec.issue }}</p>
+  <dl class="kv">
+    <dt>Action</dt><dd>{{ rec.action }}</dd>
+    <dt>Expected benefit</dt><dd>{{ rec.benefit }}</dd>
+    <dt>Effort / risk</dt><dd>{{ rec.effort }} / {{ rec.risk }}</dd>
+    {% if rec.dependencies %}<dt>Depends on</dt><dd>{{ rec.dependencies }}</dd>{% endif %}
+    <dt>Measured by</dt><dd>{{ rec.measurement }}</dd>
+    <dt>Approval</dt><dd>{{ rec.approval }}</dd>
+    <dt>Rollback</dt><dd>{{ rec.rollback }}</dd>
+  </dl>
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Why it ranks here</h2><p class="sub">Score components (weights are reviewed monthly)</p></div></div>
+  <table class="rank">
+    <tbody>{% for k, v in rec.components.items() if k != 'dismissed_reason' %}<tr><td>{{ k|replace('_', ' ')|capitalize }}</td><td class="n">{{ v }}</td></tr>{% endfor %}
+    <tr><td><strong>Score</strong></td><td class="n"><strong>{{ '%.0f'|format(rec.score) }}</strong></td></tr></tbody>
+  </table>
+  {% set ev = rec.evidence %}
+  {% if ev.get('queries') %}
+  <div class="minihead">US searches that show this page (90 days)</div>
+  <table class="rank"><thead><tr><th>Query</th><th class="n">Impr.</th><th class="n">Clicks</th><th class="n">Position</th></tr></thead>
+    <tbody>{% for q in ev.queries %}<tr><td>{{ q.query }}</td><td class="n">{{ q.impressions|metric }}</td><td class="n">{{ q.clicks|metric }}</td><td class="n">{{ '%.1f'|format(q.position) }}</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
+  {% if ev.get('urls') %}<div class="minihead">URLs</div><ul class="small">{% for u in ev.urls[:20] %}<li class="path">{{ u }}</li>{% endfor %}</ul>{% endif %}
+  {% if ev.get('sources') %}<div class="minihead">Source pages</div><ul class="small">{% for u in ev.sources %}<li class="path">{{ u }}</li>{% endfor %}</ul>{% endif %}
+  {% if ev.get('courses') %}<div class="minihead">Courses in the family</div><p class="small">{{ ev.courses|join(', ') }}</p>{% endif %}
+</section>
+</div>
+
+{% if changes %}
+<section class="card">
+  <div class="chead"><div><h2>Exact change: before and after</h2><p class="sub">The “before” is what the live site showed at the last crawl. Edit the new text before creating the ticket if you want.</p></div></div>
+  <form method="post" action="/growth/rec/{{ rec.id }}/ticket" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% set ns = namespace(url=None) %}
+  {% for c in changes %}
+    {% if c.url != ns.url %}{% set ns.url = c.url %}<div class="minihead path">{{ c.url or 'Site-wide' }}</div>{% endif %}
+    {% if c.field in ('title', 'meta_description') %}
+      <div class="diff">
+        <div><span class="dlabel">Before</span><div class="dval old">{{ c.before or '(none)' }}</div><span class="muted small">{{ (c.before or '')|length }} characters</span></div>
+        <div><span class="dlabel">After</span>
+          {% if rec.status == 'proposed' and can('seo.manage') %}
+          <textarea name="after_{{ loop.index0 }}" rows="2" maxlength="{{ 70 if c.field == 'title' else 170 }}">{{ c.after }}</textarea>
+          {% else %}<div class="dval new">{{ c.after }}</div>{% endif %}
+          <span class="muted small">{{ c.after|length }} characters · {{ 'aim for 30–60' if c.field == 'title' else 'aim for 120–160' }}</span></div>
+      </div>
+    {% elif c.field == 'faq_block' %}
+      <div class="minihead">Question block (added after the existing content; nothing removed)</div>
+      <div class="prose staged">{% for q in rec.proposal.get('faq', []) %}<h4>{{ q.q }}</h4><p>{{ q.a }}</p>{% endfor %}</div>
+    {% elif c.field == 'hub_page' %}
+      <div class="minihead">Staged page preview (new URL)</div>
+      <div class="prose staged">{{ c.after|safe }}</div>
+    {% elif c.field == 'redirect_301' %}
+      <p><span class="path">{{ c.url }}</span> → <strong>301</strong> → <span class="path">{{ c.after }}</span></p>
+    {% elif c.field == 'internal_link' %}
+      {% set target, anchor = c.after.split(' | ', 1) %}
+      <p>Add a link “{{ anchor }}” → <span class="path">{{ target }}</span></p>
+    {% else %}
+      <p>{{ c.after }}</p>
+    {% endif %}
+  {% endfor %}
+  {% set t = changes|selectattr('field', 'equalto', 'title')|first %}
+  {% set d = changes|selectattr('field', 'equalto', 'meta_description')|first %}
+  {% if t or d %}
+  <div class="grid2">
+    <div class="seo"><span class="muted">Google result today</span>
+      <div class="serp-t">{{ (t.before if t else '') or '(no title)' }}</div><div class="serp-u">{{ (t or d).url|replace('https://', '')|replace('/', ' › ') }}</div>
+      <div class="serp-d">{{ (d.before if d else '') or '(Google picks text from the page)' }}</div></div>
+    <div class="seo"><span class="muted">After the change</span>
+      <div class="serp-t">{{ t.after if t else '' }}</div><div class="serp-u">{{ (t or d).url|replace('https://', '')|replace('/', ' › ') }}</div>
+      <div class="serp-d">{{ d.after if d else '' }}</div></div>
+  </div>
+  {% endif %}
+  {% if rec.status == 'proposed' and can('seo.manage') %}
+  <div class="row"><button class="btn primary">Create ticket for approval</button>
+    <span class="muted">The ticket goes to Approvals; the marketing owner approves the exact text. Compliance checks run on it.</span></div>
+  {% endif %}
+  </form>
+</section>
+{% endif %}
+
+{% if rec.status == 'proposed' and can('seo.manage') %}
+<section class="card">
+  <div class="row">
+    {% if rec.kind == 'content_gap' %}
+    <form method="post" action="/growth/rec/{{ rec.id }}/topic"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary">Send to blog topics (Gate 1)</button></form>
+    {% endif %}
+    <details class="pop"><summary class="btn">Dismiss</summary>
+      <form method="post" action="/growth/rec/{{ rec.id }}/dismiss" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Why? <span class="muted">(kept for the monthly review)</span><textarea name="reason" rows="2" required></textarea></label>
+        <button class="btn danger">Dismiss</button></form></details>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

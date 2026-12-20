@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="CA_", extra="ignore")
 
     env: str = "local"  # local | staging | production
-    database_url: str = "postgresql+psycopg://ca:ca@localhost:5433/ca_platform"
+    database_url: str = "postgresql+psycopg://ca@localhost:5433/ca_platform"  # password from .env only
 
     # Sessions
     session_hours: int = 12
@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     # Jobs
     worker_poll_seconds: float = 2.0
     job_lease_seconds: int = 300
+    ops_db_alert_mb: int = 5000  # alert when the platform database grows past this (app/ops.py)
+    worker_heartbeat_file: str = "/tmp/ca-worker-heartbeat"  # touched by the worker; the container healthcheck reads it
 
     timezone: str = "Asia/Kolkata"  # portal display time (the team)
 
@@ -93,10 +95,50 @@ class Settings(BaseSettings):
     stackexchange_key: str = ""
     bls_api_key: str = ""
     bing_webmaster_api_key: str = ""
+    pagespeed_api_key: str = ""  # PageSpeed Insights collector (app/seo/pagespeed.py); redacted like every *_key
     usajobs_api_key: str = ""
     onet_api_key: str = ""
+
+    # --- Wave 3: SEO and growth agent ---
+    seo_site_url: str = "https://www.cyberascent.com"  # the only site the audit crawls (read-only)
+    seo_user_agent: str = "CyberAscent-SiteAudit/1.0 (site owner's SEO audit; read-only)"
+    seo_autorun: bool = True  # weekly search pull + crawl + audit + opportunities, daily drift check
+    seo_weekly_day: str = "Mon 02:00"  # US Eastern, off-peak for the shared host
+    seo_max_pages: int = 400
+    seo_crawl_delay: float = 2.0  # seconds between requests to the site
+    seo_release_daily_limit: int = 10  # approved tickets released to the developer per day (batch limit)
+    seo_max_urls_per_ticket: int = 10  # blast radius: a wider change needs a template ticket
+    # Automated execution of approved SEO tickets through the website's signed SEO API (field-level, compare-and-
+    # swap). The live site additionally needs CA_ENV=production and CA_ALLOW_LIVE_SEO_EXECUTION=true, both after
+    # the client's written approval; until then a live ticket is released to the developer as before.
+    seo_execute: bool = True
+    allow_live_seo_execution: bool = False
+    website_seo_key_file: str = "secrets/website-seo-api.json"  # its own key, "seo" scope only
+    seo_measure_days: int = 28  # search numbers compared this long after a verified change
+    # IndexNow after verified changes and publications. Locally (and until enabled) every submission is recorded
+    # as simulated and nothing is sent.
+    indexnow_enabled: bool = False
+    indexnow_daily_limit: int = 100
+    # Bing Webmaster Tools: site-specific calls are locked to this one site (the account holds other sites).
+    bing_site_url: str = "https://www.cyberascent.com/"
+    bing_delay: float = 1.0  # seconds between Bing API calls
+    # PageSpeed Insights: prioritised pages, both strategies, cached, rate-limited.
+    pagespeed_max_urls: int = 12
+    pagespeed_cache_days: int = 7
+    pagespeed_delay: float = 3.0
+    seo_site_intel_day: str = "Mon 05:00"  # after the weekly crawl (US Eastern)
+    # Optional paid or keyed integrations: interfaces exist, nothing runs until configured AND approved.
+    dataforseo_login: str = ""
+    dataforseo_password: str = ""
+    indexnow_key: str = ""  # also needs https://www.cyberascent.com/<key>.txt on the site (website change)
 
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def secure_cookies() -> bool:
+    """Cookies carry the Secure flag on staging and production whatever CA_COOKIE_SECURE says (they run on HTTPS)."""
+    s = get_settings()
+    return s.cookie_secure or s.env in ("staging", "production")

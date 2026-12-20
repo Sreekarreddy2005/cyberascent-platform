@@ -1,5 +1,10 @@
-# Local and staging stack: database, web portal, background worker.
+# Local, staging and production stack: database, web portal, background worker.
+# Production differences live in compose.prod.yml (see docs/production-deployment-plan.md).
 name: ca-platform
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }  # at most 50 MB of logs per service; rotated by Docker
 
 x-app: &app
   build: .
@@ -11,6 +16,7 @@ x-app: &app
     CA_WEBSITE_API_URL: http://host.docker.internal:8080
     CA_TOTP_KEY_FILE: /srv/secrets/totp-keys.json
     CA_WEBSITE_KEY_FILE: /srv/secrets/website-api.json
+    CA_WEBSITE_SEO_KEY_FILE: /srv/secrets/website-seo-api.json
     CA_GOOGLE_KEY_FILE: /srv/secrets/google-service-account.json
   volumes:
     - ./secrets:/srv/secrets:ro
@@ -18,13 +24,15 @@ x-app: &app
   depends_on:
     db: { condition: service_healthy }
   restart: unless-stopped
+  logging: *logging
+  stop_grace_period: 30s  # the worker finishes its current database transaction on SIGTERM
 
 services:
   db:
     image: postgres:17
     environment:
       POSTGRES_USER: ca
-      POSTGRES_PASSWORD: ca
+      POSTGRES_PASSWORD: ${CA_OWNER_DB_PASSWORD:?set CA_OWNER_DB_PASSWORD in .env}  # first start only
       POSTGRES_DB: ca_platform
       TZ: Asia/Kolkata
     ports: ["127.0.0.1:5433:5432"]
@@ -34,11 +42,13 @@ services:
       interval: 3s
       retries: 20
     restart: unless-stopped
+    logging: *logging
+    deploy: { resources: { limits: { memory: 1g } } }
 
   migrate:
     <<: *app
     environment:
-      CA_DATABASE_URL: postgresql+psycopg://ca:ca@db:5432/ca_platform
+      CA_DATABASE_URL: postgresql+psycopg://ca:${CA_OWNER_DB_PASSWORD:?set CA_OWNER_DB_PASSWORD in .env}@db:5432/ca_platform
       CA_APP_DB_PASSWORD: ${CA_APP_DB_PASSWORD:?set CA_APP_DB_PASSWORD in .env}
     command: ["alembic", "upgrade", "head"]
     restart: "no"
@@ -48,12 +58,26 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
+    healthcheck:  # /healthz answers only when the database answers
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy: { resources: { limits: { memory: 512m } } }
 
   worker:
     <<: *app
     command: ["python", "-m", "app.jobs.worker"]
     depends_on:
       migrate: { condition: service_completed_successfully }
+    healthcheck:  # the loop touches the file between jobs; the longest job lease is 3600 s
+      test: ["CMD", "python", "-c", "import os, time, sys; sys.exit(time.time() - os.path.getmtime('/tmp/ca-worker-heartbeat') > 3900)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    deploy: { resources: { limits: { memory: 1g } } }
 
 volumes:
   pgdata:

@@ -18,6 +18,7 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 from app.config import get_settings
+from app.redact import redact
 
 MAX_BYTES = 5 * 1024 * 1024
 TIMEOUT = httpx.Timeout(20.0, connect=8.0)
@@ -28,12 +29,19 @@ class FetchError(Exception):
     pass
 
 
+class NetworkError(FetchError):
+    """Connection, TLS or timeout failure: worth one more try. Policy refusals stay plain FetchError."""
+
+
 @dataclass
 class Fetched:
     url: str
     status: int
     content_type: str
     body: bytes
+    headers: dict | None = None  # lower-case names; filled for every response
+    elapsed_ms: int = 0  # time to the response headers
+    location: str | None = None  # the redirect target when follow_redirects=False
 
     def text(self) -> str:
         return self.body.decode("utf-8", errors="replace")
@@ -62,16 +70,19 @@ def host_allowed(host: str, allow: set[str]) -> bool:
 def fetch(url: str, *, allow: set[str], accept: tuple[str, ...] = ("text/", "application/json", "application/xml",
           "application/rss+xml", "application/atom+xml"), headers: dict | None = None, method: str = "GET",
           json_body: dict | None = None, max_bytes: int = MAX_BYTES, http_hosts: set[str] = frozenset(),
-          resolver=_public_addresses) -> Fetched:
-    """Fetch one URL under the guarantees above. `resolver` is replaceable for tests only."""
-    ua = {"User-Agent": get_settings().research_user_agent, "Accept-Encoding": "gzip"}
+          resolver=_public_addresses, follow_redirects: bool = True, user_agent: str | None = None,
+          timeout: httpx.Timeout = TIMEOUT) -> Fetched:
+    """Fetch one URL under the guarantees above. `resolver` is replaceable for tests only.
+    With follow_redirects=False a redirect is returned as is (status, `location`), for audits that record each hop."""
+    import time
+    ua = {"User-Agent": user_agent or get_settings().research_user_agent, "Accept-Encoding": "gzip"}
     for _ in range(MAX_REDIRECTS + 1):
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
         if parts.scheme not in ("https", "http") or (parts.scheme == "http" and host not in http_hosts):
-            raise FetchError(f"Only HTTPS is allowed: {url[:120]}")
+            raise FetchError(f"Only HTTPS is allowed: {redact(url)[:120]}")
         if not host or not host_allowed(host, allow):
-            raise FetchError(f"{host or url[:60]} is not on this source's allow-list")
+            raise FetchError(f"{host or redact(url)[:60]} is not on this source's allow-list")
         if parts.username or parts.password:
             raise FetchError("Credentials in URLs are not allowed")
         port = parts.port or (443 if parts.scheme == "https" else 80)
@@ -84,11 +95,17 @@ def fetch(url: str, *, allow: set[str], accept: tuple[str, ...] = ("text/", "app
             ext = {"sni_hostname": host}
         h = {**ua, **(headers or {}), "Host": parts.netloc.split("@")[-1]}
         try:
-            with httpx.Client(timeout=TIMEOUT, follow_redirects=False, trust_env=False) as c:
+            with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False) as c:
                 req = c.build_request(method, target, headers=h, json=json_body, extensions=ext)
+                t0 = time.monotonic()
                 r = c.send(req, stream=True)
+                elapsed = int((time.monotonic() - t0) * 1000)
+                hdrs = {k.lower(): v for k, v in r.headers.items()}
                 try:
                     if r.status_code in (301, 302, 303, 307, 308) and "location" in r.headers:
+                        if not follow_redirects:
+                            return Fetched(redact(url), r.status_code, "", b"", hdrs, elapsed,
+                                           redact(urljoin(url, r.headers["location"])))
                         url = urljoin(url, r.headers["location"])
                         continue
                     ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -102,12 +119,37 @@ def fetch(url: str, *, allow: set[str], accept: tuple[str, ...] = ("text/", "app
                         buf += chunk
                         if len(buf) > max_bytes:
                             raise FetchError(f"Response from {host} exceeded {max_bytes} bytes")
-                    return Fetched(url, r.status_code, ctype, bytes(buf))
+                    return Fetched(redact(url), r.status_code, ctype, bytes(buf), hdrs, elapsed)
                 finally:
                     r.close()
         except httpx.HTTPError as e:
-            raise FetchError(f"{host}: {type(e).__name__}: {e}") from e
-    raise FetchError(f"Too many redirects from {url[:120]}")
+            # The client's message can carry the request URL, and some APIs take the key in the query string:
+            # redact it, and drop the chained exception so a traceback cannot show the original text.
+            raise NetworkError(f"{host}: {type(e).__name__}: {redact(e)}") from None
+    raise FetchError(f"Too many redirects from {redact(url)[:120]}")
+
+
+TRANSIENT = (429, 500, 502, 503, 504)
+
+
+def fetch_retrying(url: str, *, attempts: int = 3, sleep=None, base_delay: float = 2.0, **kw) -> Fetched:
+    """`fetch` with bounded retries for temporary failures only: network errors and HTTP 429/5xx (waits 2 s, 8 s;
+    a Retry-After up to 60 s is honoured). Any other answer is returned at once; the last error is raised."""
+    import time
+    sleep = sleep or time.sleep
+    for i in range(attempts):
+        try:
+            got = fetch(url, **kw)
+        except NetworkError:
+            if i == attempts - 1:
+                raise
+            sleep(base_delay * (4 ** i))
+            continue
+        if got.status not in TRANSIENT or i == attempts - 1:
+            return got
+        ra = (got.headers or {}).get("retry-after", "")
+        sleep(min(60.0, float(ra)) if ra.isdigit() else base_delay * (4 ** i))
+    raise FetchError("unreachable")  # pragma: no cover
 
 
 _ROBOTS: dict[str, RobotFileParser] = {}

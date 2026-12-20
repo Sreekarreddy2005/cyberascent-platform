@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Growth agent{% endblock %}
+{% block heading %}Growth agent{% endblock %}
+{% block question %}What should we change next to win more US learners from search, and is it safe?{% endblock %}
+{% block headside %}
+{% if can('seo.manage') %}
+<form method="post" action="/growth/run/weekly"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Run the weekly analysis now</button></form>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if frozen %}<div class="note partial"><strong>Change freeze is on.</strong> Approved tickets wait until it is lifted. Analysis and recommendations continue.</div>{% endif %}
+
+<section class="tiles">
+  <div class="tile"><div class="tlabel">Critical fixes</div><div class="tvalue">{{ by_bucket.get('critical', 0) }}</div><div class="tnote">Blocking crawl, index or signals</div></div>
+  <div class="tile"><div class="tlabel">Quick wins</div><div class="tvalue">{{ by_bucket.get('quick_win', 0) }}</div><div class="tnote">High score, small effort</div></div>
+  <div class="tile"><div class="tlabel">Growth opportunities</div><div class="tvalue">{{ by_bucket.get('growth', 0) + by_bucket.get('long_term', 0) + by_bucket.get('experimental', 0) }}</div><div class="tnote">Content, hubs, answer blocks</div></div>
+  <div class="tile"><div class="tlabel">Site issues open</div><div class="tvalue">{{ findings.values()|sum }}</div><div class="tnote">{{ findings.get('critical', 0) + findings.get('high', 0) }} critical or high · <a href="/health">Site health</a></div></div>
+</section>
+
+<section class="card">
+  <div class="chead"><div><h2>First 30 days: the order we recommend</h2><p class="sub">Critical fixes, then quick wins, then the best-scoring growth work. Niche course families (Tier 1) first.</p></div></div>
+  {% if backlog %}
+  <ol class="backlog">
+  {% for r in backlog %}
+    <li><a href="/growth/rec/{{ r.id }}">{{ r.title }}</a>
+      <span class="tag">{{ KIND_LABELS.get(r.kind, r.kind) }}</span>
+      <span class="tag {{ 'bad' if r.bucket == 'critical' else 'ok' if r.bucket == 'quick_win' }}">{{ BUCKET_LABELS[r.bucket] }}</span>
+      <span class="muted">score {{ '%.0f'|format(r.score) }} · effort {{ r.effort }} · risk {{ r.risk }}</span></li>
+  {% endfor %}
+  </ol>
+  {% else %}
+  {{ empty('No recommendations yet', 'Run the weekly analysis: it reads Search Console and GA4, crawls the live site read-only, audits it and ranks what to do.') }}
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="chead"><div><h2>All recommendations</h2><p class="sub">Each one carries the exact change, evidence, effort, risk, how it is measured, who approves it and how it is undone. {{ decided }} already decided.</p></div></div>
+  <div class="filters" role="group" aria-label="Filter recommendations">
+    <span class="flabel">Bucket</span>
+    <a class="pill {{ 'on' if not bucket }}" href="/growth?kind={{ kind }}&family={{ family }}">All</a>
+    {% for b, label in BUCKET_LABELS.items() %}{% if by_bucket.get(b) %}
+    <a class="pill {{ 'on' if bucket == b }}" href="/growth?bucket={{ b }}&kind={{ kind }}&family={{ family }}">{{ label }} <span class="cnt">{{ by_bucket[b] }}</span></a>
+    {% endif %}{% endfor %}
+  </div>
+  <div class="filters" role="group" aria-label="Filter by type and family">
+    <span class="flabel">Type</span>
+    <a class="pill {{ 'on' if not kind }}" href="/growth?bucket={{ bucket }}&family={{ family }}">All</a>
+    {% for k, label in KIND_LABELS.items() %}<a class="pill {{ 'on' if kind == k }}" href="/growth?bucket={{ bucket }}&kind={{ k }}&family={{ family }}">{{ label }}</a>{% endfor %}
+    <span class="sep"></span><span class="flabel">Family</span>
+    <a class="pill {{ 'on' if not family }}" href="/growth?bucket={{ bucket }}&kind={{ kind }}">All</a>
+    {% for f in families if f.tier == 1 %}<a class="pill {{ 'on' if family == f.id }}" href="/growth?bucket={{ bucket }}&kind={{ kind }}&family={{ f.id }}">{{ f.label }}</a>{% endfor %}
+  </div>
+  {% if recs %}
+  <div class="tablewrap"><table class="rank sortable">
+    <thead><tr><th>Recommendation</th><th>Type</th><th>Bucket</th><th class="n">Score</th><th>Effort</th><th>Risk</th></tr></thead>
+    <tbody>{% for r in recs %}<tr>
+      <td><a href="/growth/rec/{{ r.id }}">{{ r.title }}</a>{% if r.family %} <span class="muted">· {{ r.family|replace('_', ' ') }}</span>{% endif %}</td>
+      <td>{{ KIND_LABELS.get(r.kind, r.kind) }}</td><td>{{ BUCKET_LABELS[r.bucket] }}</td>
+      <td class="n">{{ '%.0f'|format(r.score) }}</td><td>{{ r.effort }}</td><td>{{ r.risk }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">Nothing matches these filters.</p>{% endif %}
+</section>
+
+{% set stage_counts = {} %}{% for it in items %}{% set st = stages[it.id][0].split(':')[0].split(',')[0].split(';')[0] %}{% set _ = stage_counts.update({st: stage_counts.get(st, 0) + 1}) %}{% endfor %}
+<section class="card">
+  <div class="chead"><div><h2>Tickets</h2><p class="sub">Supported changes (titles, descriptions, H1, image alt, FAQ, internal links, dead-URL redirects) are applied automatically after approval, checked on the rendered page and undone automatically if the check fails. Anything else goes to the developer. Nothing counts as applied until it is verified.</p></div></div>
+  {% if items %}
+  <div class="filters">{% for st, n in stage_counts.items() %}<span class="pill">{{ st }} <span class="cnt">{{ n }}</span></span>{% endfor %}</div>
+  <div class="tablewrap"><table class="rank">
+    <thead><tr><th>Ticket</th><th>Stage</th><th>Changes</th></tr></thead>
+    <tbody>{% for it in items %}{% set c = changes[it.id] %}<tr>
+      <td><a href="/growth/ticket/{{ it.id }}">#{{ it.id }} {{ it.current_version.title[5:80] }}</a>{% if it.scheduled_for and it.status in ('pending', 'approved') %}<br><span class="muted small">applies {{ it.scheduled_for|ist }}</span>{% endif %}</td>
+      <td><span class="tag {{ stages[it.id][1] }}">{{ stages[it.id][0] }}</span></td>
+      <td>{% if c %}{% for st, n in c.items() %}<span class="tag {{ 'ok' if st in ('verified', 'applied') else 'bad' if st in ('conflict', 'failed') else 'warn' if st == 'rolled_back' }}">{{ n }} {{ STATE_LABELS.get(st, st)|lower }}</span> {% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No tickets yet. Open a recommendation and press “Create ticket”.</p>{% endif %}
+</section>
+
+<div class="grid2">
+<section class="card">
+  <div class="chead"><div><h2>Search engine notifications</h2><p class="sub">IndexNow tells Bing, Yandex, Naver, Seznam and Yep that a page changed, after a verified change or publication. Google does not use it. {{ 'Real submission is on.' if config.indexnow_enabled and config.env == 'production' else 'Simulated: real submission needs the key file on the site and production approval.' }}</p></div></div>
+  {% if submissions %}
+  <table class="rank small"><thead><tr><th>Page</th><th>Status</th><th>When</th></tr></thead><tbody>
+  {% for s in submissions %}<tr><td class="path" title="{{ s.url }}">{{ s.url|replace('https://www.cyberascent.com', '') or '/' }}</td>
+    <td><span class="tag {{ 'ok' if s.status == 'sent' else 'bad' if s.status == 'failed' else '' }}">{{ s.status }}</span>{% if s.note %} <span class="muted">{{ s.note|truncate(80) }}</span>{% endif %}</td>
+    <td>{{ (s.sent_at or s.created_at)|ist }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muted">Nothing submitted yet.</p>{% endif %}
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Results after changes</h2><p class="sub">US Search Console clicks and impressions for each verified change, {{ config.seo_measure_days }} days after it went live, compared with before. Rankings are never guaranteed.</p></div></div>
+  {% if measured %}
+  <table class="rank small"><thead><tr><th>Page</th><th>Field</th><th class="n">Clicks</th><th class="n">Impressions</th></tr></thead><tbody>
+  {% for m in measured %}<tr><td class="path">{{ m.target_url|replace('https://www.cyberascent.com', '') }}</td><td>{{ m.field }}</td>
+    <td class="n">{{ '%+d'|format(m.outcome.delta_clicks or 0) }}</td><td class="n">{{ '%+d'|format(m.outcome.delta_impressions or 0) }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muted">No change has been live for {{ config.seo_measure_days }} days yet.</p>{% endif %}
+  {% if bing %}<p class="foot">Bing ({{ bing_at|ist }}): {{ (bing.url_info or {}).values()|selectattr('crawled')|list|length }} of {{ (bing.url_info or {})|length }} priority pages crawled; {{ (bing.queries or [])|length }} search queries reported. <a href="/health">Details in Site health</a>.</p>{% endif %}
+</section>
+</div>
+
+<div class="grid2">
+<section class="card">
+  <div class="chead"><div><h2>Safety</h2><p class="sub">Controls on every approved change</p></div></div>
+  <dl class="kv">
+    <dt>Change freeze</dt><dd>{{ 'On' if frozen else 'Off' }}</dd>
+    <dt>Release limit</dt><dd>{{ config.seo_release_daily_limit }} tickets per day; at most {{ config.seo_max_urls_per_ticket }} URLs per ticket</dd>
+    <dt>Before check</dt><dd>Just before writing, every field is read from the site again: if anything differs from the approved “before”, nothing is written and the ticket stops with a conflict.</dd>
+    <dt>Who applies</dt><dd>Supported fields: the platform, through the website's signed SEO API (allow-listed fields only, no free HTML, no prices). The rest: the developer, from the export.</dd>
+    <dt>Target</dt><dd>{{ 'Live website' if config.env == 'production' and config.allow_live_seo_execution else 'Local test bench only (live execution is off until authorised)' }}</dd>
+    <dt>Last crawl</dt><dd>{% if last_crawl %}{{ last_crawl.started_at|ist }} · {{ last_crawl.pages }} pages · {{ last_crawl.status }}{% if last_crawl.note %}<br><span class="down">{{ last_crawl.note }}</span>{% endif %}{% else %}none yet{% endif %}</dd>
+    <dt>Last run</dt><dd>{% if last_job %}{{ last_job.kind }} · {{ last_job.status }} · {{ (last_job.finished_at or last_job.created_at)|ist }}{% else %}none yet{% endif %}</dd>
+  </dl>
+  {% if can('seo.manage') %}
+  <form method="post" action="/growth/freeze" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="on" value="{{ '0' if frozen else '1' }}">
+    {% if not frozen %}<label>Reason<input name="reason" maxlength="300" placeholder="e.g. site maintenance this week"></label>{% endif %}
+    <button class="btn {{ '' if frozen else 'danger' }}">{{ 'Lift the freeze' if frozen else 'Freeze all changes' }}</button></form>
+  <div class="inline">
+    {% for w, label in [('audit', 'Re-audit the site'), ('verify', 'Re-check applied changes'), ('site_intel', 'Bing, PageSpeed and indexing check'), ('opportunities', 'Rebuild recommendations')] %}
+    <form method="post" action="/growth/run/{{ w }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">{{ label }}</button></form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+</div>
+<p class="source">Rankings and AI citations are never guaranteed (HLD SEO-12). Scores weigh business fit, demand, intent, winnability, conversion and confidence, less effort and risk.</p>
+{% endblock %}

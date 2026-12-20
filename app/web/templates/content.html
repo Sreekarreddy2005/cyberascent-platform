@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Content performance{% endblock %}
+{% block heading %}Content performance{% endblock %}
+{% block question %}Which articles and pages bring US learners, and do they lead to courses?{% endblock %}
+{% block headside %}{% if can('approvals.view') %}<a class="btn" href="/learning">Weekly review and lessons →</a>{% endif %}{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="chead"><div><h2>Blog articles by the agent</h2><p class="sub">{{ published }} published. Results at the 28/56/90-day checkpoints from the weekly review.</p></div></div>
+  {% if cards %}
+  <div class="tablewrap"><table class="rank sortable">
+    <thead><tr><th>Article</th><th class="n">Age (days)</th><th class="n">US impr.</th><th class="n">US clicks</th><th class="n">Position</th><th class="n">Engaged</th><th class="n">To course pages</th><th>Indexed</th></tr></thead>
+    <tbody>{% for c in cards %}<tr><td><a href="{{ c.url }}" rel="noopener" target="_blank">{{ c.title }}</a></td><td class="n">{{ c.age }}</td>
+      <td class="n">{{ c.impressions|metric if c.get('impressions') is not none else '—' }}</td><td class="n">{{ c.clicks|metric if c.get('clicks') is not none else '—' }}</td>
+      <td class="n">{{ '%.1f'|format(c.position) if c.get('position') else '—' }}</td><td class="n">{{ c.engaged|metric if c.get('engaged') is not none else '—' }}</td>
+      <td class="n">{{ c.course_visits|metric if c.get('course_visits') is not none else '—' }}</td><td>{{ c.index or '—' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  {{ empty('No article results yet', 'Articles report after their first 28-day checkpoint. Posts published on the test bench are not measured.') }}
+  {% endif %}
+</section>
+<div class="grid2">
+<section class="card">
+  <div class="chead"><div><h2>Blog pages in US search</h2><p class="sub">Last 90 days</p></div></div>
+  {% if blog_pages %}
+  <table class="rank"><thead><tr><th>Page</th><th class="n">Impr.</th><th class="n">Clicks</th><th class="n">Position</th></tr></thead>
+    <tbody>{% for p in blog_pages[:15] %}<tr><td class="path">{{ p.path }}</td><td class="n">{{ p.impressions|metric }}</td><td class="n">{{ p.clicks|metric }}</td><td class="n">{{ '%.1f'|format(p.position) }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">No blog page has US impressions yet. The live sitemap does not list blog posts (Site health).</p>{% endif %}
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Course pages in US search</h2><p class="sub">Most seen, last 90 days</p></div></div>
+  {% if course_pages %}
+  <table class="rank"><thead><tr><th>Page</th><th class="n">Impr.</th><th class="n">Clicks</th><th class="n">Forms</th></tr></thead>
+    <tbody>{% for p in course_pages %}<tr><td class="path">{{ p.path }}</td><td class="n">{{ p.impressions|metric }}</td><td class="n">{{ p.clicks|metric }}</td><td class="n">{{ p.form_start|metric }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">No data yet.</p>{% endif %}
+</section>
+</div>
+<p class="source">Sources: Search Console (US), GA4, the blog agent's weekly review. Social content arrives with Wave 4.</p>
+{% endblock %}

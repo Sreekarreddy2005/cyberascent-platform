@@ -10,6 +10,7 @@ from app.db import SessionLocal
 from app.jobs import queue
 from app.jobs.handlers import HANDLERS, STAGED
 from app.models import Job
+from app.redact import redact
 
 log = logging.getLogger("worker")
 _stop = False
@@ -39,7 +40,7 @@ def run_one(worker: str = queue.WORKER_ID) -> bool:
                     queue.complete(db, job, fn(db, job))
             log.info("job %s %s done", job_id, kind)
         except Exception as e:  # 3. failure: separate transaction records it
-            log.warning("job %s %s failed: %s", job_id, kind, e)
+            log.warning("job %s %s failed: %s", job_id, kind, redact(e))
             db.rollback()  # a staged handler may have left its last stage open
             with db.begin():
                 job = db.scalar(select(Job).where(Job.id == job_id).with_for_update())
@@ -82,7 +83,8 @@ def reap_once() -> int:
 
 
 def plan_tick() -> None:
-    """Weekly editorial rhythm (only when CA_BLOG_AUTOPLAN is on): a light trend check (Tue), the review of
+    """Growth agent (when CA_SEO_AUTORUN is on): the weekly SEO run and a daily check of released tickets.
+    Weekly editorial rhythm (only when CA_BLOG_AUTOPLAN is on): a light trend check (Tue), the review of
     published posts with lessons and revisions (Wed, learning.py), then next week's plan (Thu), which uses the
     lessons accepted by then. Business keys make this idempotent; a missed time runs as soon as the worker is up."""
     from datetime import datetime, timedelta
@@ -91,7 +93,7 @@ def plan_tick() -> None:
     from app.blog import plan, schedule
     from app.security import utcnow
     s = get_settings()
-    if not s.blog_autoplan:
+    if not s.blog_autoplan and not s.seo_autorun:
         return
     today = utcnow().astimezone(schedule.tz()).date()
     monday = plan.week_start(today)
@@ -103,6 +105,22 @@ def plan_tick() -> None:
     nxt = monday + timedelta(days=7)
     db = SessionLocal()
     try:
+        if s.seo_autorun:  # growth agent: weekly run (Mon early, US Eastern) and a daily live check of tickets
+            with db.begin():
+                queue.enqueue_once(db, "seo.weekly", f"seo_weekly:{monday:%G-W%V}", {}, max_attempts=2,
+                                   run_after=at(s.seo_weekly_day))
+                queue.enqueue_once(db, "seo.verify", f"seo_verify:{today.isoformat()}", {}, max_attempts=2,
+                                   run_after=datetime.combine(today, dtime(6, 0), schedule.tz()))
+                # daily: IndexNow queue (simulated until enabled), before/after measurement of verified changes
+                queue.enqueue_once(db, "seo.indexnow", f"seo_indexnow:{today.isoformat()}", {}, max_attempts=3,
+                                   run_after=datetime.combine(today, dtime(6, 30), schedule.tz()))
+                queue.enqueue_once(db, "seo.measure", f"seo_measure:{today.isoformat()}", {}, max_attempts=2,
+                                   run_after=datetime.combine(today, dtime(7, 0), schedule.tz()))
+                # weekly, after the crawl: Bing site data, PageSpeed (cached), discoverability assessment
+                queue.enqueue_once(db, "seo.site_intel", f"seo_site_intel:{monday:%G-W%V}", {}, max_attempts=2,
+                                   run_after=at(s.seo_site_intel_day))
+        if not s.blog_autoplan:
+            return
         with db.begin():
             queue.enqueue_once(db, "blog.weekly_plan", f"weekly_plan:{nxt:%G-W%V}", {"week": nxt.isoformat()},
                                max_attempts=2, run_after=at(s.blog_plan_day))
@@ -114,11 +132,33 @@ def plan_tick() -> None:
         db.close()
 
 
+def ops_tick() -> None:
+    from app import ops
+    db = SessionLocal()
+    try:
+        with db.begin():
+            r = ops.check(db)
+        if r["raised"]:
+            log.warning("ops check raised: %s", ", ".join(r["raised"]))
+    finally:
+        db.close()
+
+
+def _heartbeat() -> None:
+    try:
+        from pathlib import Path
+        Path(get_settings().worker_heartbeat_file).touch()
+    except OSError:
+        pass
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     # httpx logs every request URL at INFO; some APIs (Bing Webmaster) take the key in the query string.
     for noisy in ("httpx", "httpcore", "googleapiclient.discovery"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    from app.redact import install_log_redaction
+    install_log_redaction()  # every log line is redacted before it is written
 
     def stop(*_):
         global _stop
@@ -128,8 +168,11 @@ def main():
     signal.signal(signal.SIGINT, stop)
     poll = get_settings().worker_poll_seconds
     log.info("worker %s started; handlers: %s", queue.WORKER_ID, ", ".join(sorted(HANDLERS)))
-    last_reap = last_plan = 0.0
+    last_reap = last_plan = last_beat = 0.0
     while not _stop:
+        if time.monotonic() - last_beat > 15:
+            _heartbeat()
+            last_beat = time.monotonic()
         if time.monotonic() - last_reap > 30:
             if n := reap_once():
                 log.warning("requeued %s job(s) with expired leases", n)
@@ -139,6 +182,10 @@ def main():
                 plan_tick()
             except Exception:
                 log.exception("planning tick failed")
+            try:  # one failing check never stops the worker or the other checks' next run
+                ops_tick()
+            except Exception:
+                log.exception("ops check failed")
             last_plan = time.monotonic()
         try:
             if not run_one():

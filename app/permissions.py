@@ -11,6 +11,8 @@ Roles:
 MATRIX: dict[str, set[str]] = {
     "dashboard.view":     {"admin", "marketing_owner", "sales", "executive", "delivery_support"},
     "search.view":        {"admin", "marketing_owner", "executive", "delivery_support"},
+    "seo.view":           {"admin", "marketing_owner", "executive", "delivery_support"},
+    "seo.manage":         {"admin", "marketing_owner"},  # run audits, raise tickets, freeze; approval stays below
     "approvals.view":     {"admin", "marketing_owner", "delivery_support"},
     "approvals.decide":   {"marketing_owner"},
     "content.edit":       {"marketing_owner"},

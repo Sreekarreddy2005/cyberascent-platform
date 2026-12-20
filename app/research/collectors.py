@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import CollectorRun, MetricRow, ResearchSignal, Snapshot
 from app.net import FetchError, fetch, robots_allows
+from app.redact import redact
 from app.security import utcnow
 
 SOURCES_FILE = Path("knowledge/sources.csv")
@@ -67,14 +68,14 @@ class Run:
         self.run.rows += 1
 
     def problem(self, msg: str) -> None:
-        self.problems.append(msg[:300])
+        self.problems.append(redact(msg)[:300])
 
     def finish(self, status: str | None = None, note: str | None = None) -> CollectorRun:
         if status is None:
             status = "ok" if not self.problems else ("partial" if self.run.rows else "failed")
         self.run.status = status
         self.run.finished_at = utcnow()
-        self.run.note = note or ("; ".join(self.problems[:5]) or None)
+        self.run.note = redact(note) if note else ("; ".join(self.problems[:5]) or None)
         self.db.flush()
         return self.run
 
@@ -412,7 +413,7 @@ def run_collectors(db: Session, names: list[str] | None = None) -> list[Collecto
             with db.begin_nested():
                 out.append(COLLECTORS[name](db))
         except Exception as e:  # noqa: BLE001 — one broken source must not stop the others; it is recorded
-            r = CollectorRun(source=name, status="failed", note=f"{type(e).__name__}: {e}"[:500],
+            r = CollectorRun(source=name, status="failed", note=redact(f"{type(e).__name__}: {e}")[:500],
                              finished_at=utcnow())
             db.add(r)
             db.flush()

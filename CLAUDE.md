@@ -3,6 +3,8 @@
 The AI marketing platform for cyberascent.com: approval portal, job engine, model gateway, knowledge base,
 analytics. The website itself lives in the separate `cyberascent-site` repository (`~/Projects/cyberascent`);
 its `CLAUDE.md` holds the client context, the authorisation boundary and the website rules. **Read both.**
+Everything still open for either repository (go-live conditions, client inputs, decisions, next waves) is tracked
+in the website repo's `docs/OPEN-ITEMS.md`; update it whenever an item changes.
 
 **Keep this file current.** Every change to code, schema, setup or a decision is recorded here
 (*Work log* and wherever else it applies) in the same piece of work.
@@ -65,12 +67,19 @@ app/
   connectors/      website.py: the signed publishing API (media, draft, publish, verify, unpublish, in-place revise)
   knowledge/       CSV loaders for courses, claims, brand
   baseline/        Search Console + GA4 read-only capture, tracking-gap check
+  seo/             growth agent (Wave 3): crawl.py (read-only, same host, robots.txt, 2 s delay, stops on a WAF
+                   challenge), audit.py (32 checks, findings upserted by fingerprint), intel.py (GSC + GA4 snapshot),
+                   families.py (Tier 1 niche families), opportunities.py (scored recommendations + copy builders),
+                   tickets.py (approve → release → live before-check → verify → rollback), geo.py (AI answer panel),
+                   utm.py, indexnow.py (off), jobs.py (seo.weekly / audit / collect / opportunities / verify)
   analytics.py     dashboard read model (range vs previous range)
   web/             FastAPI app, templates, static (app.css, charts.js, app.js)
   cli.py           operator commands
 knowledge/         client knowledge files (committed, reviewed): claims.csv, brand.csv, course_decisions.csv,
                    sources.csv (curated research sources), brand/logo.png (from the website's site/images)
 scripts/           build_course_csv.py: client course workbook -> data/knowledge/courses.csv (offline step)
+skills/            marketing skill library (Agent Skills format, 12 skills + validate_skills.py). Prepared only:
+                   nothing in app/ loads it yet; knowledge files and app/ code stay the source of truth
 tests/             pytest against a real PostgreSQL (ca_platform_test)
 ```
 
@@ -127,10 +136,10 @@ Local development without containers for web/worker: `uv sync`, `docker compose 
 |---|---|
 | Search Console | **Live since 8 Dec**: Restricted on `sc-domain:cyberascent.com`. A domain property includes `ai-ba.cyberascent.com`, so every query filters to `https://www.cyberascent.com/` pages |
 | GA4 history | Data from 30 Apr 2026 (≈4.8k sessions, 99.9% www.cyberascent.com). Comparisons reaching before that are marked partial |
-| Tracking gap | Receiving: page_view, form_start, form_submit. Missing: course_view, intent_click, blog_read (added by the tracking snippet, Wave 3). Key events set: close_convert_lead, qualify_lead, purchase — none fired in the period |
+| Tracking gap | Receiving: page_view, form_start, form_submit. Missing until the deploy: course_view, intent_click, blog_read, generate_lead (website snippet). Six event-scoped custom dimensions registered by the user 20 Dec (`form_type`, `course_slug`, `action_type`, `campaign`, `post_ref`, `linked_course`); the snippet sends only these. Key events set: close_convert_lead, qualify_lead, purchase — none fired; leave them; mark `generate_lead` after the deploy |
 | TOTP secrets | Encrypted at rest since 8 Dec (AES-256-GCM, `v1:<kid>:…`, user id as associated data). Key file `secrets/totp-keys.json`; back it up in the client's password manager. Rotate: `rotate-totp-key`, then `retire-totp-key OLD_ID`. Lost key: `reset-2fa EMAIL` per user |
 | Database roles | Web and worker connect as `ca_app` (DML only; `audit_log` and `approvals` append-only; no DDL). Migrations run as the owner `ca`. Set `CA_APP_DB_PASSWORD` in `.env` |
-| Research keys | Bing, USAJOBS, O*NET not configured (`docs/integrations.md`); Stack Exchange and BLS run without keys. Contact email for USAJOBS/Wikimedia not chosen yet |
+| Research keys | Bing (read-only, cyberascent.com only) and PageSpeed configured 20 Dec; USAJOBS, O*NET not configured (`docs/integrations.md`); Stack Exchange and BLS run without keys. Contact email for USAJOBS/Wikimedia not chosen yet |
 | Models | Roles (`CA_MODEL_ROLES`, defaults in `config.py`): planner + writer `qwen3.5:9b`, verifier + structured output `ministral-3:8b` (an independent family from the writer). Both Apache 2.0, Q4_K_M, ~5.6–6.0 GB resident; one loaded at a time. Also installed, not routed: `qwen2.5`, `qwen3:8b`, `llama3.1`, `granite4.1:8b` (passed a planted false claim as verifier), `gemma4:e4b`, `phi3:mini`. Ollama 0.32.1 already has flash attention and a q8 KV cache (`~/Library/LaunchAgents/homebrew.mxcl.ollama.plist`). **Speed depends on power**: on battery with Low Power Mode decode is ~5–9 tokens/s |
 | Knowledge base | Loaded 8 Dec: 197 courses (165 REVIEW, 9 HOLD, 23 INACTIVE), 15 approved + 11 banned claims, 18 brand keys |
 | Course data gaps | Duration missing for 175 of 176 active courses, audience for 151 (+3 whose audience field held topics). Big Data Analytics (60) text still looks cut off (ends ";"), not yet confirmed. Overlaps kept by rule: Data Science 61 / DS with R 63 / R Programming 90 share one syllabus; SQL 4 / 51, DW&BI 7 / 151, SDET 183 / 195, CCNP 10 / 132 |
@@ -138,9 +147,177 @@ Local development without containers for web/worker: `uv sync`, `docker compose 
 | Approver logins | Uma and Srinivas (marketing_owner) created 8 Dec; each enrols 2FA at first sign-in. Change a password with `set-password EMAIL` |
 | Learning loop | Weekly autoplanning **on** since 12 Dec (user decision; `CA_BLOG_AUTOPLAN=true` in the local `.env`). Tue trend check → **Wed weekly review** (`blog.weekly_review`) → Thu plan. Lessons change nothing until the marketing owner accepts them (Weekly review page); learned topic-score adjustment capped at ±10; at most 2 revisions a week, 28-day cooldown per post. Revisions are separate Gate 2 items (`kind = blog_revision`, `meta.revision_of`) and publish through the website API's `keep_live` (website change on its `wave-2` branch; **must be deployed before the first live revision**, otherwise the connector restores the original text and refuses). Details: `docs/blog-learning-loop.md` |
 | Staged generation job | Fixed 12 Dec (was: one transaction for the whole run). `blog.generate` is a *staged* handler (`handlers.STAGED`): it commits "drafting" first, the pipeline commits before every model call (`before_call` hook in `gateway.generate`), and the package, the topic update and the job completion commit together at the end. The worker checks the lease again under lock before completing; a lost lease rolls the submission back. Any new long-running job should follow the same pattern |
+| Growth agent | Built 20 Dec (Wave 3, local). `CA_SEO_AUTORUN=true` (default): `seo.weekly` Mon 02:00 ET, `seo.verify` daily 06:00 ET, `seo.site_intel` weekly (Bing read-only, PageSpeed, indexing assessment), `seo.indexnow` daily 06:30 (simulated), `seo.measure` daily 07:00. **The crawl reads the live site** (read-only, ≤ 400 pages, 2 s apart, honest UA). **Approved tickets are executed automatically** for allow-listed fields through the website's signed SEO API (`app/seo/execute.py`, separate key `secrets/website-seo-api.json`): plan at ticket creation (site values in the approved version), compare-and-swap, verification on the rendered page, automatic undo, business rollback by reverse ticket; other changes are released to the developer as before. **Target: local bench only.** The live site needs `CA_ENV=production` + `CA_ALLOW_LIVE_SEO_EXECUTION=true` (off; `allow_live_publish` does not open it). Safety: freeze, 10 releases a day, 10 URLs a ticket, conflict check. Runbook: `docs/seo-growth-runbook.md`; deviations: `docs/architecture-deviations-wave-3.md`; GA4: `docs/ga4-configuration.md` |
+| Operations | `app/ops.py` alerts (worker, dead jobs, disk, database size, stale data); Docker restarts a crashed service; production overrides in `compose.prod.yml`; deployment sequence `docs/production-deployment-plan.md`. Nothing deployed |
 | Connectors | Blog: `app/connectors/website.py`, local test bench only (`CA_WEBSITE_API_URL=http://host.docker.internal:8080` in compose). Social: Wave 4 (out of scope now) |
 
 ## Work log
+
+**20 Dec 2026 — Wave 3 accepted; scope alignment; committed** (user directive "Final Acceptance and Scope Alignment")
+- Scope: the marketing platform and its SEO/AEO/GEO, analytics and integration security only. Legacy website security
+  findings are not our project: confidential note for the client and maintainer (website repo `confidential/`,
+  gitignored); prepared fixes on the website's local branch `legacy-security-fixes`; removed from the release package
+  and from these docs. **Do not reopen them without separate approval.**
+- Docs aligned (`wave-3-final-report.md` is now the concise delivery report; deviation D-W3-15 rewritten; deployment
+  plan and client summary updated).
+- Bing pacing and the missing-position fix are part of this commit.
+- Committed on `wave-3` and pushed (this repo). Website `wave-3` committed locally, not pushed. Tests: 492 passed;
+  website 93/93 after the separation; tracking 35/35.
+
+**20 Dec 2026 — Wave 3 release readiness (final pass)** (working tree; not committed, not deployed; the user's
+directive: local work only, no live change, no commit/push, stop for release approval)
+- **Fixed site pages as an SEO target:** `execute.STATIC_PAGES` (17 pages, same list and ids as the website's
+  `ca_seo_static_pages()`), `target_of` → `("page", key)`; title and meta description applied automatically with the
+  page's own text as the rollback value (`render_default`). `opportunities.PAGE_TITLES` covers the 17 pages (titles
+  30–60, descriptions 110–160 characters), also for duplicate titles/descriptions. Changes with characters above
+  U+FFFF go to the developer (the live connection is 3-byte `utf8`).
+- **Rollback never waits for the daily limit** (`tickets.guard_release`; freeze still applies). Found in the e2e run.
+- **Bounded retries:** `net.NetworkError`, `net.fetch_retrying` (3 attempts, 2 s / 8 s, `Retry-After` ≤ 60 s, only
+  network errors and 429/5xx). Bing and PageSpeed use it. Bing: 1 s pacing (`CA_BING_DELAY`), and a missing average
+  position is unknown, never 0.
+- **Operations:** `app/ops.py` (worker stalled, dead jobs, disk ≥ 85%, database size, stale weekly data, pruning of
+  succeeded jobs after 90 days), run by the worker every 10 minutes in its own try; worker heartbeat file; portal
+  banner when background work is behind; Jobs page worker tile and disk line. `compose.yml`: log rotation (10 MB × 5),
+  web and worker health checks, memory limits, 30 s stop grace. `compose.prod.yml` (new, prepared): production env,
+  no database port, UTC, proxy headers, host gateway.
+- **Cookies:** `secure_cookies()` forces secure cookies in staging and production; HSTS in production.
+- **Backups:** `scripts/backup_platform.sh` (pg_dump -Fc, sha256, `pg_restore --list` check, keeps 14) and
+  `scripts/restore_check_platform.sh` (restore into a throwaway postgres:17, compare row counts and alembic version):
+  pass. `.gitignore`: `backups/`, `.vscode/`.
+- **Secrets kit:** `scripts/prepare_production_secrets.py` (new values only, files 600, nothing printed, refuses a Git
+  folder; keys `platform-2` and `seo-2`).
+- **Recovery checked for real:** worker killed with a job mid-lease and one queued: after restart both ran exactly
+  once (the abandoned one requeued by its expired lease). A worker that exits on its own is restarted by Docker in
+  2 s. (`docker kill`/`stop` count as manual stops: no restart, by Docker's design.)
+- **Docs:** `docs/production-deployment-plan.md` (new: 15 steps, phased SEO activation, rollback, sizing);
+  `ga4-configuration.md` (dimensions done, post-deploy verification, key event, internal traffic test-first,
+  consent), `integrations.md` (dedicated Bing account steps, PageSpeed production key, IndexNow activation, secrets
+  kit), runbook, deviations D-W3-11…16, final report and client summary.
+- **Tests: 492 passed.** Website `local/test_api.py` 96/96, `test_track.js` 35/35.
+
+**20 Dec 2026 — Wave 3 final: automated SEO execution and release readiness** (working tree; not committed, not
+deployed; the user's directive of 20 Dec: local implementation, no live change, no commit/push)
+- **Automated execution** (`app/seo/execute.py`, new): the `seo` connector of the publish job.
+  - Plan at ticket creation: `before` is what the site shows now. The exact signed operation (`exec`) or the reason it
+    goes to the developer (`manual`) is stored in the approved version.
+  - Preflight conflict check for the whole ticket: nothing is written if any field changed.
+  - Apply with deterministic refs `ca-seo-{item}-{version}-{n}`, then verify on the rendered page; any failure undoes
+    the whole ticket.
+  - Verified rows carry a search baseline. One IndexNow submission is queued per changed URL.
+  - `tickets.py`: plan at creation, `guard_release` (freeze, daily limit), verify includes `verified`. Rollback uses
+    `reverse_changes` (compare-and-swap, so it never overwrites a later change).
+  - `handlers.publish`: an `applied: False` outcome (conflict or failed check) leaves the item approved, with no
+    retry loop.
+- Migration **0006**: `seo_changes` execution columns (method, op, site_ref, applied/verified_at, baseline, outcome,
+  error; new states), `indexnow_submissions`, `pagespeed_results`, `seo_reports`.
+- **Connector:** `website.Client(purpose="seo")` uses the separate SEO key; `is_live_target()`. Production gate
+  `CA_ALLOW_LIVE_SEO_EXECUTION`.
+- **Bing** (`app/seo/bing.py`): read methods only, locked to `https://www.cyberascent.com/`, never `GetUserSites`.
+  HTTP 400 on `GetUrlInfo` is recorded as "not known to Bing". An empty query list is not a failure.
+- **PageSpeed** (`app/seo/pagespeed.py`): priority pages × mobile/desktop, lab and field stored apart (origin
+  fallback labelled "site"), 7-day cache, 3 s pacing, 90 s timeout (`net.fetch(timeout=)`). Findings: field poor
+  (page-level only); mobile lab score < 50 or lab LCP ≥ 10 s.
+- **Discoverability** (`app/seo/discovery.py`): robots by crawler purpose (search, AI search, user, training),
+  llms.txt, sitemap quality, X-Robots-Tag, soft 404, duplicate structured data, Google URL Inspection, Bing index,
+  IndexNow, a verdict per mechanism.
+- **IndexNow** (`app/seo/indexnow.py`): dedupe by URL and change fingerprint, daily limit, retries with backoff,
+  history. Real only when enabled in production with a live key file; otherwise recorded as *simulated*.
+- **Monitoring** (`app/seo/monitor.py`): 28 days after a verified change, compares US clicks and impressions with
+  the baseline. Nothing is claimed without newer data.
+- **Opportunities:** dead course URLs that obviously meant a live course become exact 301 recommendations
+  (`match_course_slug`: same meaningful words, or one live slug extending the dead one; ambiguous and truncated
+  slugs stay with the developer). Real data: 8 proposals (okta → okta-iam, mulesoft, oracle-xstore, data-science,
+  data-science-python, r-programming, business-analyst, aws-devops).
+- **Portal:**
+  - Ticket page: one stage label (waiting, scheduled, applying, applied and verified, conflict, failed and rolled
+    back, with the developer). Per change: how it is applied and why, status, check time, error, live value on
+    conflict, baseline and result. A schedule form (US Eastern, before approval).
+  - Growth page: stage counts, IndexNow history, results after changes, a Bing summary, and a "Bing, PageSpeed and
+    indexing check" run button.
+  - Site health: crawling and indexing verdicts, crawlers by purpose, a PageSpeed table (lab vs field), Bing.
+  - Export JSON includes per-change execution data.
+- **DB passwords rotated** (owner and app; exposed in a screenshot). `compose.yml` and `config.py` no longer hold a
+  default password (`CA_OWNER_DB_PASSWORD` in `.env`). The tests take the owner URL from settings.
+- **Docs:** `docs/architecture-deviations-wave-3.md`, `docs/ga4-configuration.md` (new); runbook, integrations
+  (PageSpeed, Bing site intelligence, production secrets) and delivery summary updated.
+- **GA4 findings** (read-only): key events `qualify_lead`, `close_convert_lead`, `purchase`, none ever fired, so 0
+  key events. `form_submit` is enhanced measurement (attempts). Our bench had sent ~25 events from `localhost` (fixed
+  on the website side).
+- **Guarantee wording guard:** a change whose current text contains the course-page guarantee wording is not proposed
+  and a ticket for it is refused (client decision of 8 Dec; 7 pages held, `docs/OPEN-ITEMS.md` 2.29).
+- **Tests: 479 passed** (23 in `tests/test_seo_execute.py`). Website `local/test_api.py` 85/85, `test_track.js` 27/27.
+- **Real runs:** Bing ok (sitemap 197 URLs read; 19/30 priority URLs crawled; no query data yet), PageSpeed 24
+  measurements (no field data; home mobile LCP 15.8 s lab), discovery (Google 15/15 priority pages indexed).
+- **End-to-end on the local bench** through the real portal routes and worker: three tickets (redirect, description,
+  title) each applied, verified, rolled back by approved ticket and restored identical. A real conflict wrote
+  nothing. Evidence in `docs/wave-3-delivery-summary.md`; consolidated report `docs/wave-3-final-report.md`.
+
+**20 Dec 2026 — API credential redaction (security fix)** (working tree; not committed)
+- User authorised only this fix: no skill integration, no PageSpeed collector, no change to the SEO execution
+  architecture.
+- `app/redact.py` (new): `redact()` / `redact_obj()` remove credentials by parameter name (`apikey=`, `key=`,
+  `token=`, `secret=`, … in query strings, URL-encoded URLs, JSON and headers) and by value (every `*_key`,
+  `*_password`, `*_token`, `*_secret` setting of 8+ characters, raw and URL-encoded). `RedactingFilter` and
+  `install_log_redaction()` for logging, including tracebacks.
+- Wired in: `app/net.py` (httpx error text, refused-URL messages, returned and redirect URLs; the original exception
+  is no longer chained), collectors (`Run.problem`, notes, crash notes), `app/jobs/queue.py` (job errors, results,
+  pause alerts), `app/audit.py` (details), `app/web/main.py` (flash messages; root and uvicorn log handlers),
+  `app/jobs/worker.py` (log filter; failure message).
+- `app/config.py`: `pagespeed_api_key` (collector not built); `.env.example` line. Any later key named `*_key` is
+  redacted with no extra code.
+- `tests/test_redact.py` (new, 21 tests, dummy keys only). `tests/conftest.py`: blanks every credential setting,
+  because the suite also reads `.env`. Found: with the real Bing key in `.env`, two research tests had made a real Bing
+  call. Full suite **456 passed**.
+- Checked: web and worker rebuilt, both keys load; 0 database rows and 0 log lines contain either key. The Bing key
+  exposed in chat is **revoked** (Bing answers `InvalidApiKey`); the current key works (one read-only
+  `GetKeywordStats` call each, status printed only).
+
+**20 Dec 2026 — reusable marketing skill library (preparation only)** (working tree; not committed)
+- User asked for a model-independent skill library, research and files only: no skill loading, no change to the agents
+  or the execution architecture. Nothing in `app/` changed.
+- `skills/` (new): 12 skills in the Agent Skills format (agentskills.io: `SKILL.md` with name/description/license/
+  metadata frontmatter, `references/`, `assets/` JSON schemas). Shared: `cyberascent-marketing-foundations`,
+  `cyberascent-course-catalogue`, `marketing-compliance`. SEO and growth: `seo-opportunity-analysis`,
+  `technical-seo-triage`, `on-page-seo`, `ai-search-visibility`, `conversion-optimisation`. Blog: `editorial-planning`,
+  `blog-writing`, `editorial-review`. Market: `market-intelligence`. Grouping rationale and sources of truth:
+  `skills/README.md`.
+- Content is drawn from the existing validated rules (knowledge files, `MARKETING_SYSTEM`, validators, topic and
+  opportunity scoring, the 33 audit checks, editorial research, Wave 3 strategy), not rewritten from scratch. Where a
+  skill and its source disagree, the source wins. Compliance skill points to `app/compliance.py` as authoritative
+  (no duplicate price regex).
+- `skills/scripts/validate_skills.py` (stdlib): spec frontmatter rules, folder name, body < 500 lines, section order,
+  links, JSON schemas. **12/12 pass**; frontmatter also parses with PyYAML.
+- Not done (by design): skill loading, per-model evaluation runs (each skill needs ≥ 3 eval cases per model before use).
+
+**20 Dec 2026 — Wave 3 growth agent built (local)** (branch `wave-2` working tree; not committed, not deployed)
+- User approved the strategy and authorised accelerated local implementation. Built on the existing portal, auth,
+  permissions, approvals, compliance, job queue, GSC/GA4 collectors and audit trail: no second dashboard or scheduler.
+- New: `app/seo/` (see Stack), `app/web/growth.py` + 10 templates (Growth agent, Site health, Search & AI visibility,
+  AI answer panel, Course demand, Leads & funnel, Content performance, Webinar & follow-up), `knowledge/geo_questions.csv`
+  (40 buyer questions), migration `0005` (7 tables: seo_crawls, seo_pages, seo_findings, seo_recommendations,
+  seo_changes, geo_questions, geo_runs; applied locally).
+- Changed: `net.py` (`follow_redirects`, `user_agent`, response headers and timing), `config.py` (seo settings),
+  `models.py`, `compliance.py` (an SEO ticket's own target URLs are not "course links"), `jobs/handlers.py`,
+  `jobs/worker.py` (weekly + daily SEO jobs), `permissions.py` (`seo.view`, `seo.manage`), `web/main.py` (navigation,
+  ticket labels, health badge), `approvals.html`, `app.css`.
+- No new dependency. Nothing paid. Copy builders never emit prices or the guarantee wording; every ticket passes the
+  normal compliance checks and approval binds to the version.
+- Tests: `tests/test_seo.py` (27); full suite **435 passed**. First real run against the live site the same day
+  (read-only; job 139: 271 pages in 16 min, no firewall block, 3,020 US query×page rows): see
+  `docs/wave-3-delivery-summary.md`.
+- Corrected after that run: a URL that redirects carried its target's content and was counted as a duplicate and
+  re-audited as a page (8 of 11 "duplicate content" groups were 301s or already canonicalised); the audit now skips
+  redirected URLs for page checks and groups duplicates among self-canonical pages only. Metadata proposals now change
+  only the field with an issue (or a title missing a searched word that the verified course name contains), shorten
+  the client's own title or description before replacing it, and keep vendor capitals (ACCELQ). New check
+  `escaped_quotes` (33 checks): two live descriptions show a backslash left by the site's `addslashes`.
+- Docs: `docs/seo-growth-runbook.md` (operating instructions), `docs/wave-3-delivery-summary.md` (client summary).
+
+**20 Dec 2026 — Wave 3 strategy proposal** (no code change; awaiting the user's approval)
+- `docs/proposals/2026-12-20-wave-3-growth-strategy.md`: niche-first search, AI-visibility and conversion strategy
+  from live data (Search Console and GA4 read with the existing read-only service account, live pages, public
+  research). Phases 3A–3E, cost scenarios ($0 / ≈ $10–25 / ≈ $150–350 a month), client request list.
+- No feature built, no paid service used, nothing committed.
 
 **12 Dec 2026 — Blog learning loop; weekly autoplanning switched on** (branch `wave-2`)
 - User decisions: weekly autoplanning on; lessons need the marketing owner's acceptance; the website may get an

@@ -5,11 +5,13 @@
 {% block headside %}{% if can('jobs.replay') %}<form method="post" action="/jobs/baseline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Refresh baseline</button></form>{% endif %}{% endblock %}
 {% block content %}
 <section class="tiles">
+  <div class="tile {{ 'alarm' if worker_state and worker_state.state == 'stalled' }}"><div class="tlabel">Worker</div><div class="tvalue">{{ {'ok': 'Running', 'stalled': 'Behind', 'idle': 'Idle'}[worker_state.state] if worker_state else '—' }}</div><div class="tnote">{% if worker_state and worker_state.last_finished %}Last job finished {{ worker_state.last_finished|ist }}{% else %}No job finished yet{% endif %}</div></div>
   <div class="tile"><div class="tlabel">Waiting</div><div class="tvalue">{{ stats.queued }}</div><div class="tnote">{% if stats.oldest_due %}Oldest due {{ stats.oldest_due|ist }}{% else %}Nothing overdue{% endif %}</div></div>
   <div class="tile"><div class="tlabel">Running</div><div class="tvalue">{{ stats.running }}</div><div class="tnote">Each holds a lease; a crashed worker’s jobs are requeued</div></div>
   <div class="tile"><div class="tlabel">Done in 24 hours</div><div class="tvalue">{{ stats.done_24h }}</div></div>
   <div class="tile {{ 'alarm' if stats.dead }}"><div class="tlabel">Failed (dead letter)</div><div class="tvalue">{{ stats.dead }}</div><div class="tnote">{{ stats.dead_24h }} in the last 24 hours</div></div>
 </section>
+{% if disk %}<p class="muted small">Disk: {% for d in disk %}{{ d.path }} {{ d.used_pct }}% used, {{ d.free_gb }} GB free{{ ' · ' if not loop.last }}{% endfor %}. An alert is raised at 85%.</p>{% endif %}
 {% if dead %}
 <section class="card">
   <div class="chead"><div><h2>Failed jobs</h2><p class="sub">Stopped after their last attempt. Fix the cause, then replay.</p></div></div>

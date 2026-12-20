@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Growth recommendation",
+  "description": "One evidenced, scored recommendation. Shared by the SEO and growth skills.",
+  "type": "object",
+  "required": ["kind", "title", "issue", "action", "benefit", "effort", "risk", "dependencies", "measurement",
+               "approval", "rollback", "score", "components", "bucket", "confidence"],
+  "properties": {
+    "kind": {"enum": ["metadata", "technical", "consolidate", "internal_link", "content_gap", "aeo", "hub",
+                      "authority", "conversion"]},
+    "family": {"type": ["string", "null"]},
+    "target_url": {"type": ["string", "null"]},
+    "title": {"type": "string", "maxLength": 300},
+    "issue": {"type": "string", "description": "What is wrong or missing, with evidence, its source and date window."},
+    "evidence": {"type": "object", "description": "Structured evidence: queries, findings, metrics."},
+    "action": {"type": "string"},
+    "proposal": {
+      "type": "object",
+      "description": "The exact change, when there is one.",
+      "properties": {
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["field", "before", "after"],
+            "properties": {
+              "url": {"type": ["string", "null"]},
+              "field": {"enum": ["title", "meta_description", "canonical", "h1", "robots_meta", "redirect_301",
+                                 "jsonld_course_description", "faq_block", "internal_link", "hub_page", "sitemap",
+                                 "task"]},
+              "before": {"type": ["string", "null"]},
+              "after": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "benefit": {"type": "string"},
+    "effort": {"enum": ["S", "M", "L"]},
+    "risk": {"enum": ["low", "medium", "high"]},
+    "dependencies": {"type": "string"},
+    "measurement": {"type": "string"},
+    "approval": {"type": "string"},
+    "rollback": {"type": "string"},
+    "score": {"type": "number", "minimum": 0, "maximum": 100},
+    "components": {"type": "object", "additionalProperties": {"type": "number"}},
+    "bucket": {"enum": ["critical", "quick_win", "growth", "authority", "long_term", "experimental", "low_value"]},
+    "confidence": {"enum": ["high", "medium", "low"]}
+  }
+}

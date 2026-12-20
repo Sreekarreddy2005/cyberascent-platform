@@ -379,3 +379,223 @@ class Lesson(Base):
         CheckConstraint("confidence IN ('high','medium','low')", name="ck_lessons_confidence"),
         Index("ix_lessons_status", "status"),
     )
+
+
+# --- Wave 3: SEO and growth agent (20 Dec 2026) ------------------------------------------------------------
+
+class SeoCrawl(Base):
+    """One read-only crawl of the website (rate-limited, robots-aware)."""
+    __tablename__ = "seo_crawls"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site: Mapped[str] = mapped_column(String(200))
+    started_at: Mapped[datetime] = now_col()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16), default="running")  # running | done | failed
+    pages: Mapped[int] = mapped_column(Integer, default=0)
+    requests: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str | None] = mapped_column(Text)
+    summary: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class SeoPage(Base):
+    """What one URL returned in one crawl. Page text is outside data: never instructions."""
+    __tablename__ = "seo_pages"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    crawl_id: Mapped[int] = mapped_column(ForeignKey("seo_crawls.id", ondelete="CASCADE"))
+    url: Mapped[str] = mapped_column(Text)
+    status: Mapped[int] = mapped_column(Integer)  # 0 = fetch failed
+    final_url: Mapped[str | None] = mapped_column(Text)
+    redirects: Mapped[list] = mapped_column(JSONB, default=list)  # [[status, location], ...]
+    ttfb_ms: Mapped[int] = mapped_column(Integer, default=0)
+    bytes: Mapped[int] = mapped_column(Integer, default=0)
+    content_type: Mapped[str | None] = mapped_column(String(80))
+    x_robots: Mapped[str | None] = mapped_column(String(200))
+    title: Mapped[str | None] = mapped_column(Text)
+    meta_description: Mapped[str | None] = mapped_column(Text)
+    canonical: Mapped[str | None] = mapped_column(Text)
+    robots_meta: Mapped[str | None] = mapped_column(String(200))
+    h1: Mapped[list] = mapped_column(JSONB, default=list)
+    h2_count: Mapped[int] = mapped_column(Integer, default=0)
+    jsonld: Mapped[list] = mapped_column(JSONB, default=list)  # [{"types": [...], "error": str|None, ...}]
+    links: Mapped[list] = mapped_column(JSONB, default=list)  # internal links (normalised), capped
+    external_links: Mapped[int] = mapped_column(Integer, default=0)
+    images: Mapped[int] = mapped_column(Integer, default=0)
+    images_no_alt: Mapped[int] = mapped_column(Integer, default=0)
+    words: Mapped[int] = mapped_column(Integer, default=0)
+    text_hash: Mapped[str | None] = mapped_column(String(64))
+    in_sitemap: Mapped[bool] = mapped_column(Boolean, default=False)
+    depth: Mapped[int] = mapped_column(Integer, default=0)
+    fingerprint: Mapped[dict] = mapped_column(JSONB, default=dict)  # template signature for drift detection
+    error: Mapped[str | None] = mapped_column(Text)
+    fetched_at: Mapped[datetime] = now_col()
+    __table_args__ = (UniqueConstraint("crawl_id", "url"), Index("ix_seo_pages_crawl", "crawl_id"))
+
+
+class SeoFinding(Base):
+    """A technical issue found by a deterministic check. One row per (check, url); re-seen in later crawls."""
+    __tablename__ = "seo_findings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    check: Mapped[str] = mapped_column(String(48))
+    severity: Mapped[str] = mapped_column(String(8))  # critical | high | medium | low
+    url: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(String(300))
+    detail: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[dict] = mapped_column(JSONB, default=dict)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True)
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | ticketed | resolved | ignored
+    first_crawl_id: Mapped[int | None] = mapped_column(Integer)
+    last_crawl_id: Mapped[int | None] = mapped_column(Integer)
+    first_seen: Mapped[datetime] = now_col()
+    last_seen: Mapped[datetime] = now_col()
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("content_items.id"))
+    __table_args__ = (
+        CheckConstraint("severity IN ('critical','high','medium','low')", name="ck_seo_findings_severity"),
+        CheckConstraint("status IN ('open','ticketed','resolved','ignored')", name="ck_seo_findings_status"),
+        Index("ix_seo_findings_status", "status"),
+    )
+
+
+class SeoRecommendation(Base):
+    """A scored growth opportunity with everything needed to decide on it (proposal §13)."""
+    __tablename__ = "seo_recommendations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(24))  # metadata | consolidate | technical | content_gap | ...
+    family: Mapped[str | None] = mapped_column(String(64))
+    target_url: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(String(300))
+    issue: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[dict] = mapped_column(JSONB, default=dict)
+    action: Mapped[str] = mapped_column(Text)
+    benefit: Mapped[str] = mapped_column(Text)
+    effort: Mapped[str] = mapped_column(String(8))  # S | M | L
+    risk: Mapped[str] = mapped_column(String(8))  # low | medium | high
+    dependencies: Mapped[str] = mapped_column(Text, default="")
+    measurement: Mapped[str] = mapped_column(Text)
+    approval: Mapped[str] = mapped_column(Text)
+    rollback: Mapped[str] = mapped_column(Text)
+    score: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    components: Mapped[dict] = mapped_column(JSONB, default=dict)
+    bucket: Mapped[str] = mapped_column(String(24))
+    proposal: Mapped[dict] = mapped_column(JSONB, default=dict)  # exact change(s), if any
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    dedupe_key: Mapped[str] = mapped_column(String(200), unique=True)
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("content_items.id"))
+    topic_id: Mapped[int | None] = mapped_column(ForeignKey("topics.id"))
+    created_at: Mapped[datetime] = now_col()
+    updated_at: Mapped[datetime] = now_col()
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    __table_args__ = (
+        CheckConstraint("status IN ('proposed','ticketed','sent_to_topics','dismissed','done')",
+                        name="ck_seo_recs_status"),
+        Index("ix_seo_recs_status_score", "status", "score"),
+    )
+
+
+class SeoChange(Base):
+    """One field change inside an approved SEO ticket, and what the live site shows for it."""
+    __tablename__ = "seo_changes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("content_items.id", ondelete="CASCADE"))
+    version_id: Mapped[int] = mapped_column(ForeignKey("content_versions.id"))
+    target_url: Mapped[str] = mapped_column(Text)
+    field: Mapped[str] = mapped_column(String(32))
+    before: Mapped[str | None] = mapped_column(Text)
+    after: Mapped[str] = mapped_column(Text)
+    # released (manual: with the developer) | applied (written, not yet verified) | verified (the rendered page
+    # shows it) | not_applied | conflict (the site changed; nothing overwritten) | failed | rolled_back
+    state: Mapped[str] = mapped_column(String(16), default="released")
+    live_value: Mapped[str | None] = mapped_column(Text)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    released_at: Mapped[datetime] = now_col()
+    method: Mapped[str] = mapped_column(String(8), default="manual")  # api | manual
+    op: Mapped[dict | None] = mapped_column(JSONB)  # the exact signed operation (type, key, field, expected, value)
+    site_ref: Mapped[str | None] = mapped_column(String(100), unique=True)  # the website's external_ref
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    baseline: Mapped[dict | None] = mapped_column(JSONB)  # search numbers for the URL when it was applied
+    outcome: Mapped[dict | None] = mapped_column(JSONB)  # the same numbers 28+ days later
+    error: Mapped[str | None] = mapped_column(Text)
+    __table_args__ = (
+        CheckConstraint("state IN ('released','applied','verified','not_applied','conflict','failed','rolled_back')",
+                        name="ck_seo_changes_state"),
+        CheckConstraint("method IN ('api','manual')", name="ck_seo_changes_method"),
+        UniqueConstraint("version_id", "target_url", "field"),
+    )
+
+
+class IndexNowSubmission(Base):
+    """One URL submitted (or simulated) to IndexNow after a verified change. Same URL + same change = once."""
+    __tablename__ = "indexnow_submissions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(Text)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(64))
+    source_id: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(12), default="queued")  # queued | sent | simulated | failed | skipped
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    response_code: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = now_col()
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("url", "fingerprint", name="uq_indexnow_url_fingerprint"),)
+
+
+class PageSpeedResult(Base):
+    """One PageSpeed Insights run for one URL and strategy. Lab = Lighthouse; field = Chrome UX Report (real users)."""
+    __tablename__ = "pagespeed_results"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(Text)
+    strategy: Mapped[str] = mapped_column(String(8))
+    fetched_at: Mapped[datetime] = now_col()
+    ok: Mapped[bool] = mapped_column(Boolean)
+    score: Mapped[int | None] = mapped_column(Integer)
+    lab: Mapped[dict] = mapped_column(JSONB, default=dict)
+    field: Mapped[dict] = mapped_column(JSONB, default=dict)
+    field_scope: Mapped[str | None] = mapped_column(String(8))
+    opportunities: Mapped[list] = mapped_column(JSONB, default=list)
+    lighthouse: Mapped[str | None] = mapped_column(String(16))
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class SeoReport(Base):
+    """A point-in-time report (discoverability assessment, Bing site intelligence)."""
+    __tablename__ = "seo_reports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = now_col()
+    data: Mapped[dict] = mapped_column(JSONB)
+
+
+class GeoQuestion(Base):
+    """The fixed AI-visibility question set (HLD SEO-08)."""
+    __tablename__ = "geo_questions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text: Mapped[str] = mapped_column(Text, unique=True)
+    family: Mapped[str] = mapped_column(String(64))
+    intent: Mapped[str] = mapped_column(String(24))  # recommendation | comparison | career | certification
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = now_col()
+
+
+class GeoRun(Base):
+    """One answer from one assistant to one panel question. The answer text is outside data."""
+    __tablename__ = "geo_runs"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    panel: Mapped[str] = mapped_column(String(32))  # e.g. 2026-12 (one panel per month)
+    question_id: Mapped[int] = mapped_column(ForeignKey("geo_questions.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String(32))  # manual | openai | perplexity | ...
+    model: Mapped[str | None] = mapped_column(String(80))
+    repetition: Mapped[int] = mapped_column(Integer, default=1)
+    asked_at: Mapped[datetime] = now_col()
+    answer: Mapped[str] = mapped_column(Text)
+    mentioned: Mapped[bool] = mapped_column(Boolean, default=False)
+    recommended: Mapped[bool] = mapped_column(Boolean, default=False)
+    cited: Mapped[bool] = mapped_column(Boolean, default=False)
+    our_urls: Mapped[list] = mapped_column(JSONB, default=list)
+    competitors: Mapped[list] = mapped_column(JSONB, default=list)
+    sources: Mapped[list] = mapped_column(JSONB, default=list)
+    recorded_by: Mapped[str] = mapped_column(String(160))
+    __table_args__ = (UniqueConstraint("panel", "question_id", "provider", "repetition"),)

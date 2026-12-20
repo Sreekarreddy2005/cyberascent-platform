@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Course demand{% endblock %}
+{% block heading %}Course demand{% endblock %}
+{% block question %}Which course families do US learners look for, and which turn into enquiries?{% endblock %}
+{% block content %}
+{% if not snap %}
+{{ empty('No search intelligence yet', 'The weekly analysis fills this page from Search Console and GA4.') }}
+{% else %}
+<script type="application/json" id="demand-data">{{ {'chart': chart}|tojson_safe }}</script>
+<section class="card">
+  <div class="chead"><div><h2>Course families</h2><p class="sub">Niche-first: Tier 1 is where evidence and competition say we can win first. Tier 3 is not chased now. Last 90 days.</p></div></div>
+  <div class="tablewrap"><table class="rank sortable">
+    <thead><tr><th>Family</th><th>Tier</th><th class="n">US impressions</th><th class="n">US clicks</th><th class="n">Best position</th><th class="n">Queries</th><th class="n">Organic landings</th><th class="n">Forms opened</th><th class="n">Forms sent</th><th class="n">URLs</th></tr></thead>
+    <tbody>{% for f in fams %}<tr>
+      <td><a href="/growth?family={{ f.family }}">{{ f.label }}</a></td><td data-sort="{{ f.tier }}"><span class="tag {{ 'ok' if f.tier == 1 }}">Tier {{ f.tier }}</span></td>
+      <td class="n">{{ f.impressions|metric }}</td><td class="n">{{ f.clicks|metric }}</td>
+      <td class="n" data-sort="{{ f.best_position or 999 }}">{{ '%.1f'|format(f.best_position) if f.best_position else '—' }}</td>
+      <td class="n">{{ f.queries }}</td><td class="n">{{ f.organic|metric }}</td><td class="n">{{ f.form_start|metric }}</td><td class="n">{{ f.form_submit|metric }}</td>
+      <td class="n" title="{{ f.urls|join(', ') }}">{{ f.url_count }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="foot">Several URLs per family can mean duplicate course pages (see Site health). Form events come from GA4 enhanced measurement; enquiry quality is not yet tracked (lead write path, Wave 5).</p>
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Tier 1 families: US impressions</h2></div></div>
+  <div class="chart" data-chart="hbar" data-src="demand-data" data-path="chart" data-unit="impressions"></div>
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Course pages in US search</h2><p class="sub">Last 90 days against the 90 before</p></div></div>
+  <div class="tablewrap"><table class="rank sortable">
+    <thead><tr><th>Page</th><th class="n">Impr.</th><th class="n">Prev.</th><th class="n">Clicks</th><th class="n">Position</th><th class="n">Organic landings</th><th class="n">Forms opened</th><th>Tier</th></tr></thead>
+    <tbody>{% for p in pages %}<tr><td class="path">{{ p.path }}</td><td class="n">{{ p.impressions|metric }}</td><td class="n">{{ p.prev_impressions|metric }}</td><td class="n">{{ p.clicks|metric }}</td><td class="n">{{ '%.1f'|format(p.position) }}</td><td class="n">{{ p.organic|metric }}</td><td class="n">{{ p.form_start|metric }}</td><td>{{ p.tier }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<p class="source">Source: Search Console (US), GA4 property 535352480. Updated {{ snap.captured_at|ist }}. Impressions are ours, not market volume; volumes need an optional paid source.</p>
+{% endif %}
+{% endblock %}

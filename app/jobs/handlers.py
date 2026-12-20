@@ -91,6 +91,10 @@ def publish(db: Session, job: Job) -> dict:
                 .on_conflict_do_nothing(index_elements=["dedupe_key"]))
             return {"outcome": "held", "why": "missed the publish window"}
     result = connector(db, item)
+    if result.get("applied") is False:  # e.g. an SEO conflict or a failed check that was rolled back
+        audit.record(db, "publish.not_applied", actor="system:worker", entity_type="content", entity_id=item.id,
+                     detail={"job": job.id, "outcome": result.get("outcome"), "why": result.get("why")})
+        return result  # the item stays approved: nothing on the website is "published" by this job
     item.status = "published"
     audit.record(db, "content.published", actor="system:worker", entity_type="content", entity_id=item.id,
                  detail={"job": job.id, **result})
@@ -139,8 +143,13 @@ def _blog_connector(db: Session, item: ContentItem) -> dict:
             from app.blog import learning
             result = website.revise(db, item)
             learning.apply_revision(db, item, result)
-            return result
-        return website.publish(db, item)
+        else:
+            result = website.publish(db, item)
+        if result.get("verified") and result.get("url"):  # IndexNow: simulated unless enabled for production
+            from app.seo import indexnow
+            indexnow.enqueue(db, result["url"], result.get("content_sha256") or str(item.current_version_id),
+                             "blog_revision" if item.kind == "blog_revision" else "blog_publish", item.id)
+        return result
     except website.PublishError as e:
         raise RetryableError(str(e)) from e
     except website.PublishRefused as e:
@@ -332,6 +341,7 @@ def _register_optional():
     # Imported here to keep optional integrations out of the import path of tests that don't need them.
     from app.baseline import capture  # noqa: F401
     from app.gateway import jobs as gateway_jobs  # noqa: F401
+    from app.seo import jobs as seo_jobs  # noqa: F401
 
 
 _register_optional()

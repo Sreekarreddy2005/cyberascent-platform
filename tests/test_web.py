@@ -13,7 +13,9 @@ from tests.conftest import make_user
 PAGES = {"/overview": "dashboard.view", "/search": "search.view", "/approvals": "approvals.view",
          "/topics": "approvals.view", "/calendar": "approvals.view", "/learning": "approvals.view",
          "/knowledge": "knowledge.view", "/usage": "usage.view", "/jobs": "jobs.view", "/audit": "audit.view",
-         "/users": "users.manage"}
+         "/users": "users.manage", "/growth": "seo.view", "/health": "seo.view", "/visibility": "search.view",
+         "/visibility/panel": "seo.view", "/demand": "search.view", "/funnel": "dashboard.view",
+         "/content": "search.view", "/nurture": "dashboard.view"}
 
 
 def signed_in(role):
@@ -80,3 +82,14 @@ def test_security_headers():
     r = TestClient(app).get("/login")
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_production_forces_secure_cookies_and_hsts(monkeypatch):
+    from app.config import get_settings
+    from app.web.main import app
+    monkeypatch.setenv("CA_ENV", "production")
+    monkeypatch.setenv("CA_COOKIE_SECURE", "false")
+    get_settings.cache_clear() if hasattr(get_settings, "cache_clear") else None
+    r = TestClient(app, follow_redirects=False, base_url="https://testserver").get("/login")
+    assert "secure" in r.headers.get("set-cookie", "").lower()
+    assert r.headers.get("strict-transport-security") == "max-age=31536000"

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app import audit
 from app.config import get_settings
 from app.models import Alert, Job, User
+from app.redact import redact, redact_obj
 from app.security import utcnow
 
 WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
@@ -78,7 +79,7 @@ def claim(db: Session, worker: str = WORKER_ID, kinds: list[str] | None = None) 
 
 def complete(db: Session, job: Job, result: dict | None) -> None:
     job.status = "succeeded"
-    job.result = result or {}
+    job.result = redact_obj(result or {})
     job.finished_at = utcnow()
     job.lease_owner = None
     job.lease_expires_at = None
@@ -95,12 +96,12 @@ def fail(db: Session, job: Job, error: Exception) -> None:
         job.run_after, job.lease_owner, job.lease_expires_at = error.run_after, None, None
         db.execute(insert(Alert).values(kind="job_paused", dedupe_key=f"job_paused:{job.id}:{error.run_after:%Y%m}",
                                         message=f"Job {job.kind} #{job.id} paused until "
-                                                f"{error.run_after:%-d %b %Y}: {str(error)[:300]}")
+                                                f"{error.run_after:%-d %b %Y}: {redact(error)[:300]}")
                    .on_conflict_do_nothing(index_elements=["dedupe_key"]))
         return
     retryable = not isinstance(error, PermanentError)
     job.errors = [*job.errors, {"at": utcnow().isoformat(), "attempt": job.attempts,
-                                "type": type(error).__name__, "message": str(error)[:2000],
+                                "type": type(error).__name__, "message": redact(error)[:2000],
                                 "retryable": retryable}]
     job.lease_owner = None
     job.lease_expires_at = None

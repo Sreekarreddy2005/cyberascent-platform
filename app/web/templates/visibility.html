@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tile, empty %}
+{% block title %}Search & AI visibility{% endblock %}
+{% block heading %}Search & AI visibility{% endblock %}
+{% block question %}Are US learners finding us on Google, Bing and AI assistants?{% endblock %}
+{% block headside %}<a class="btn" href="/search">Search Console detail (all countries)</a>{% endblock %}
+{% block content %}
+{% if us.state != 'live' %}
+{{ empty('No search intelligence yet', 'The weekly analysis pulls US Search Console and GA4 data. Start it from the Growth agent page.') }}
+{% else %}
+<script type="application/json" id="vis-data">{{ data|tojson_safe }}</script>
+<section class="tiles">{% for t in data.tiles %}{{ tile(t) }}{% endfor %}</section>
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>US impressions per day</h2><p class="sub">Last 90 days against the 90 before</p></div>
+      <button class="ghost" data-table-toggle="chart-usimpr">Table view</button></div>
+    <div class="chart" id="chart-usimpr" data-chart="line" data-src="vis-data" data-path="impressions" data-label-current="Last 90 days" data-label-previous="Previous 90 days" data-unit="impressions"></div>
+  </section>
+  <section class="card">
+    <div class="chead"><div><h2>Where our non-branded US queries rank</h2><p class="sub">Queries by average position</p></div></div>
+    <div class="chart" data-chart="columns" data-src="vis-data" data-path="positions" data-unit="queries"></div>
+    <p class="foot">Page one starts at position 10. Most of our US queries sit on page 3 or deeper: niche course pages first.</p>
+  </section>
+</div>
+<section class="card">
+  <div class="chead"><div><h2>Closest wins</h2><p class="sub">Non-branded US queries at positions 4–30, ranked by the clicks a few places higher could bring (indicative only)</p></div></div>
+  {% if striking %}
+  <div class="tablewrap"><table class="rank sortable">
+    <thead><tr><th>Query</th><th>Page</th><th class="n">Impr.</th><th class="n">Clicks</th><th class="n">Position</th><th>Family</th></tr></thead>
+    <tbody>{% for r in striking %}<tr><td>{{ r.query }}</td><td class="path">{{ r.path }}</td><td class="n">{{ r.impressions|metric }}</td><td class="n">{{ r.clicks|metric }}</td><td class="n">{{ '%.1f'|format(r.position) }}</td><td>{{ (r.family or '—')|replace('_', ' ') }}{% if r.tier == 1 %} <span class="tag ok">Tier 1</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No US query with at least 10 impressions ranks between 4 and 30 yet.</p>{% endif %}
+</section>
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>Clicks by country</h2><p class="sub">All search traffic, last 90 days. The target market is the US.</p></div></div>
+    <div class="chart" data-chart="hbar" data-src="vis-data" data-path="countries" data-unit="clicks"></div>
+  </section>
+  <section class="card">
+    <div class="chead"><div><h2>Visits from AI assistants</h2><p class="sub">GA4 sessions referred by ChatGPT, Perplexity, Gemini, Copilot and others, last 90 days</p></div></div>
+    {% if ai.state == 'live' and ai.sources %}
+    <div class="chart" data-chart="hbar" data-src="vis-data" data-path="ai_sources" data-unit="sessions"></div>
+    <p class="foot">{{ ai.sessions|metric }} of {{ ai.all_sessions|metric }} sessions ({{ '%.1f'|format(100 * ai.sessions / ai.all_sessions) if ai.all_sessions else 0 }}%). Assistants that do not pass a referrer show as Direct.</p>
+    {% else %}<p class="muted">No AI referrals recorded{% if ai.get('error') %} (GA4: {{ ai.error }}){% endif %}.</p>{% endif %}
+  </section>
+</div>
+{% endif %}
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>AI answer panel</h2><p class="sub">{{ panel.questions|length }} US learner questions, asked of assistants each month</p></div>
+      <a class="btn small" href="/visibility/panel">Open the panel</a></div>
+    {% if panel.answers %}
+    <section class="tiles mini">
+      <div class="tile"><div class="tlabel">Mentioned</div><div class="tvalue">{{ '%.0f'|format(100 * panel.mention_rate) }}%</div><div class="tnote">of {{ panel.answers }} answers ({{ panel.panel }})</div></div>
+      <div class="tile"><div class="tlabel">Recommended</div><div class="tvalue">{{ '%.0f'|format(100 * panel.recommend_rate) }}%</div></div>
+      <div class="tile"><div class="tlabel">Cited (link)</div><div class="tvalue">{{ '%.0f'|format(100 * panel.cite_rate) }}%</div></div>
+    </section>
+    {% if panel.competitors %}<p class="small">Named instead: {% for c, n in panel.competitors %}{{ c }} ({{ n }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% else %}<p class="muted">No answers recorded for {{ panel.panel }} yet. A person asks each question in the assistant and pastes the answer; automated panels are a paid option awaiting approval.</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="chead"><div><h2>Sources and status</h2></div></div>
+    <ul class="checks small">
+      <li class="ok"><span class="sym">✓</span><span>Google Search Console (US filter)</span></li>
+      <li class="ok"><span class="sym">✓</span><span>GA4 landing pages, events and AI referrals</span></li>
+      <li class="{{ 'ok' if key_events and 'form_submit' in key_events else 'bad' }}"><span class="sym">{{ '✓' if key_events and 'form_submit' in key_events else '!' }}</span><span>GA4 key events: {{ key_events|join(', ') if key_events else 'none' }}<br><span class="muted">Enquiries are not yet counted as conversions (client GA4 admin)</span></span></li>
+      <li class="{{ 'ok' if bing else 'bad' }}"><span class="sym">{{ '✓' if bing else '!' }}</span><span>Bing Webmaster Tools<br><span class="muted">{{ 'Connected' if bing else 'Waiting for the client to verify the site and share access' }}</span></span></li>
+      <li class="{{ 'ok' if indexnow.enabled else 'bad' }}"><span class="sym">{{ '✓' if indexnow.enabled else '!' }}</span><span>IndexNow (Bing, Yandex; not Google)<br><span class="muted">{{ 'On' if indexnow.enabled else indexnow.why }}</span></span></li>
+      <li class="bad"><span class="sym">!</span><span>Keyword volumes (DataForSEO)<br><span class="muted">Optional paid source, not enabled; demand uses our own impressions</span></span></li>
+    </ul>
+  </section>
+</div>
+<p class="source">Source: Google Search Console (US only unless stated), GA4 property 535352480. Impressions are our own impressions, not search volume.{% if us.state == 'live' %} Updated {{ us.captured_at|isodt }}.{% endif %}</p>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Site health{% endblock %}
+{% block heading %}Site health{% endblock %}
+{% block question %}Can search engines and AI assistants crawl, index and understand the site?{% endblock %}
+{% block content %}
+{% if crawl %}
+{% set s = crawl.summary %}
+<section class="tiles">
+  {% for sev, label in [('critical', 'Critical'), ('high', 'High'), ('medium', 'Medium'), ('low', 'Low')] %}
+  <a class="tile tlink {{ 'on' if severity == sev }}" href="/health?severity={{ sev }}&status={{ status }}"><div class="tlabel">{{ label }}</div><div class="tvalue">{{ counts.get(sev, 0) }}</div><div class="tnote">open issues</div></a>
+  {% endfor %}
+</section>
+<div class="grid2">
+<section class="card">
+  <div class="chead"><div><h2>Last crawl</h2><p class="sub">Read-only, robots.txt honoured, one request every {{ '%.0f'|format(s.get('delay', 2) or 2) }} s</p></div></div>
+  <dl class="kv">
+    <dt>When</dt><dd>{{ crawl.started_at|ist }} ({{ crawl.status }})</dd>
+    <dt>Pages read</dt><dd>{{ crawl.pages }} of a {{ s.get('max_pages') }} page cap{% if s.get('not_crawled') %} · {{ s.not_crawled }} more found, not read{% endif %}</dd>
+    <dt>Page types</dt><dd>{% for k, v in (s.get('page_types') or {}).items() %}{{ k|replace('_', ' ') }} {{ v }}{{ ', ' if not loop.last }}{% endfor %}</dd>
+    <dt>Sitemap</dt><dd>{% set sm = s.get('sitemap') or {} %}{{ sm.get('urls', 0) }} URLs{% if sm.get('found') %}, {{ sm.get('lastmod', 0) }} with lastmod{% else %} (not found){% endif %}</dd>
+    <dt>robots.txt</dt><dd>{% set rb = s.get('robots') or {} %}HTTP {{ rb.get('status') }} · AI crawlers allowed: {{ (rb.get('agents') or {}).values()|select|list|length }} of {{ (rb.get('agents') or {})|length }}</dd>
+    <dt>Crawler</dt><dd class="small">{{ s.get('user_agent') }}</dd>
+  </dl>
+  {% if crawl.note %}<div class="note partial">{{ crawl.note }}</div>{% endif %}
+</section>
+<section class="card">
+  <div class="chead"><div><h2>Template changes on the live site</h2><p class="sub">The page templates are compared crawl to crawl, so work done by someone else is noticed</p></div></div>
+  {% if drift %}
+  <ul class="small">{% for f in drift %}<li><span class="muted">{{ f.last_seen|ist }}</span> {{ f.detail.split(' Fix:')[0] }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">No change between the last two crawls.</p>{% endif %}
+  <p class="foot">The live site was changed after our 2 Dec snapshot (JSON-LD, titles, redirects). The website merge plan covers it before any deploy.</p>
+</section>
+</div>
+
+{% if disc %}
+<section class="card">
+  <div class="chead"><div><h2>Crawling and indexing</h2><p class="sub">Assessed {{ disc_at|ist }}. One verdict per mechanism: correct, improve, not needed, or the client's decision.</p></div></div>
+  <div class="tablewrap"><table class="rank">
+    <thead><tr><th>Mechanism</th><th>Verdict</th><th>Why</th></tr></thead>
+    <tbody>{% for k, v in disc.verdict.items() %}<tr>
+      <td>{{ k|replace('_', ' ')|capitalize }}</td>
+      <td><span class="tag {{ 'ok' if v.state == 'correct' else 'bad' if v.state == 'improve' else '' }}">{{ {'correct': 'Correct', 'improve': 'Improve', 'unnecessary': 'Not needed', 'client_decision': "Client's decision"}.get(v.state, v.state) }}</span></td>
+      <td class="small">{{ v.why }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if disc.robots and disc.robots.agents %}
+  <details><summary class="small">Crawlers by purpose ({{ disc.robots.agents|length }})</summary>
+  <table class="rank small"><thead><tr><th>Crawler</th><th>Purpose</th><th>Public pages</th></tr></thead><tbody>
+  {% for a in disc.robots.agents %}<tr><td>{{ a.agent }}</td><td>{{ {'search': 'Search', 'ai_search': 'AI search', 'user': 'User request', 'training': 'Model training'}.get(a.purpose, a.purpose) }}</td><td>{{ 'Allowed' if a.public_allowed else 'Blocked' }}</td></tr>{% endfor %}
+  </tbody></table></details>{% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="chead"><div><h2>Page speed</h2><p class="sub">PageSpeed Insights. <strong>Lab</strong> is one simulated load by Google's Lighthouse; <strong>field</strong> is real Chrome users over 28 days (shown only where Google has it; “site” means the whole site's figure, not this page's).</p></div></div>
+  {% if psi %}
+  <div class="tablewrap"><table class="rank sortable small">
+    <thead><tr><th>Page</th><th>Device</th><th class="n">Lab score</th><th class="n">Lab LCP</th><th class="n">Lab TBT</th><th class="n">Lab CLS</th><th class="n">Lab TTFB</th><th>Field LCP / INP / CLS (p75)</th><th>Biggest saving</th></tr></thead>
+    <tbody>{% for url, by in psi.items() %}{% for strat in ('mobile', 'desktop') %}{% set r = by.get(strat) %}{% if r %}<tr>
+      <td class="path" title="{{ url }}">{{ url|replace('https://www.cyberascent.com', '') or '/' }}</td>
+      <td>{{ strat|capitalize }}</td>
+      <td class="n"><span class="tag {{ 'ok' if (r.score or 0) >= 90 else 'bad' if (r.score or 0) < 50 else '' }}">{{ r.score if r.score is not none else '—' }}</span></td>
+      <td class="n">{{ '%.1f s'|format(r.lab.lcp_ms / 1000) if r.lab.lcp_ms is defined else '—' }}</td>
+      <td class="n">{{ '%d ms'|format(r.lab.tbt_ms) if r.lab.tbt_ms is defined else '—' }}</td>
+      <td class="n">{{ r.lab.cls if r.lab.cls is defined else '—' }}</td>
+      <td class="n">{{ '%d ms'|format(r.lab.ttfb_ms) if r.lab.ttfb_ms is defined else '—' }}</td>
+      <td>{% if r.field and r.field_scope %}{% for m in ('lcp_ms', 'inp_ms', 'cls') %}{% set f = r.field.get(m) %}{% if f %}<span class="tag {{ 'ok' if f.category == 'FAST' else 'bad' if f.category == 'SLOW' else '' }}">{{ m[:3]|upper }} {{ f.p75 if m == 'cls' else '%d ms'|format(f.p75) }}</span> {% endif %}{% endfor %}<span class="muted">{{ 'this page' if r.field_scope == 'url' else 'site' }}</span>{% else %}<span class="muted">No real-user data</span>{% endif %}</td>
+      <td>{% if r.opportunities %}{{ r.opportunities[0].title }} <span class="muted">~{{ '%.1f'|format(r.opportunities[0].savings_ms / 1000) }} s</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    </tr>{% endif %}{% endfor %}{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No PageSpeed results yet. The weekly site-intelligence run measures the priority pages (needs CA_PAGESPEED_API_KEY).</p>{% endif %}
+</section>
+
+{% if bing %}
+<section class="card">
+  <div class="chead"><div><h2>Bing</h2><p class="sub">Bing Webmaster Tools, read-only, {{ bing.site }} only. {{ bing.country }}.</p></div></div>
+  <dl class="kv">
+    <dt>Sitemaps</dt><dd>{% for f in bing.sitemaps or [] %}{{ f.url|replace('https://www.cyberascent.com', '') }}: {{ f.status }}, {{ f.urls }} URLs, last read {{ f.crawled or '—' }}{{ '; ' if not loop.last }}{% else %}none reported{% endfor %}</dd>
+    <dt>Priority pages crawled</dt><dd>{% set ui = bing.url_info or {} %}{{ ui.values()|selectattr('crawled')|list|length }} of {{ ui|length }}{% set nc = [] %}{% for u, i in ui.items() if not i.crawled %}{% set _ = nc.append(u|replace('https://www.cyberascent.com', '')) %}{% endfor %}{% if nc %} · not yet: <span class="small">{{ nc[:6]|join(', ') }}{{ '…' if nc|length > 6 }}</span>{% endif %}</dd>
+    <dt>Search traffic</dt><dd>{% if bing.queries %}{{ bing.queries|length }} queries, {{ bing.queries|sum(attribute='clicks') }} clicks{% else %}No Bing search data yet (the site was added to Bing recently){% endif %}</dd>
+    <dt>Crawl issues</dt><dd>{{ (bing.crawl_issues or [])|length }}</dd>
+    <dt>Not available from Bing's API</dt><dd class="small">{{ bing.unsupported|join(', ') }}</dd>
+  </dl>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="chead"><div><h2>Issues</h2><p class="sub">{{ total }} shown. Select a severity above, or a check below.</p></div></div>
+  <div class="filters">
+    <span class="flabel">Status</span>
+    {% for st, label in [('open', 'Open'), ('resolved', 'Resolved'), ('ignored', 'Ignored'), ('all', 'All')] %}
+    <a class="pill {{ 'on' if status == st }}" href="/health?status={{ st }}&severity={{ severity }}">{{ label }}</a>{% endfor %}
+    {% if severity or check %}<a class="pill" href="/health?status={{ status }}">Clear filters</a>{% endif %}
+  </div>
+  <div class="filters">
+    <span class="flabel">Check</span>
+    {% for c, n in by_check.items() %}<a class="pill {{ 'on' if check == c }}" href="/health?status={{ status }}&severity={{ severity }}&check={{ c }}">{{ CHECKS[c][1] }} <span class="cnt">{{ n }}</span></a>{% endfor %}
+  </div>
+  {% if rows %}
+  <div class="tablewrap"><table class="rank sortable">
+    <thead><tr><th>Severity</th><th>Issue</th><th>Page</th><th>Detail and fix</th><th>Status</th>{% if can('seo.manage') %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for f in rows %}<tr>
+      <td data-sort="{{ {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}[f.severity] }}"><span class="sev sev-{{ f.severity }}">{{ f.severity|capitalize }}</span></td>
+      <td>{{ f.title }}</td>
+      <td class="path" title="{{ f.url or '' }}">{{ (f.url or 'Site-wide')|replace('https://www.cyberascent.com', '') or '/' }}</td>
+      <td class="small">{{ f.detail }}</td>
+      <td>{{ f.status }}{% if f.item_id %} · <a href="/growth/ticket/{{ f.item_id }}">#{{ f.item_id }}</a>{% endif %}</td>
+      {% if can('seo.manage') %}<td>{% if f.status in ('open',) %}<form method="post" action="/health/finding/{{ f.id }}/ignore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Ignore</button></form>{% elif f.status == 'ignored' %}<form method="post" action="/health/finding/{{ f.id }}/reopen"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Reopen</button></form>{% endif %}</td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No issues with these filters.</p>{% endif %}
+</section>
+<p class="source">Fixes become recommendations on the <a href="/growth">Growth agent</a> page, then tickets for approval. Speed is measured from the platform's location, not from US visitors.</p>
+{% else %}
+{{ empty('No crawl yet', 'The weekly analysis crawls the live site read-only. An admin or the marketing owner can start it from the Growth agent page.') }}
+{% endif %}
+{% endblock %}

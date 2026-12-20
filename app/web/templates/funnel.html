@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Leads & funnel{% endblock %}
+{% block heading %}Lead and conversion funnel{% endblock %}
+{% block question %}Where do visitors become enquiries, and where do we lose them?{% endblock %}
+{% block content %}
+{% if not snap %}
+{{ empty('No funnel data yet', 'The weekly analysis fills this page from GA4.') }}
+{% else %}
+<script type="application/json" id="funnel-data">{{ data|tojson_safe }}</script>
+<div class="grid2">
+  <section class="card">
+    <div class="chead"><div><h2>Landing to enquiry</h2><p class="sub">GA4, {{ recon.window[0]|dmy if recon.window else '' }} – {{ recon.window[1]|dmy if recon.window else '' }}</p></div></div>
+    <div class="chart" data-chart="funnel" data-src="funnel-data" data-path="steps"></div>
+    <p class="foot">Stages after “submitted” (contacted, qualified, enrolled) need the lead write path (Wave 5). The tracking snippet adds course views and intent clicks between landing and form.</p>
+  </section>
+  <section class="card">
+    <div class="chead"><div><h2>Do the numbers agree?</h2><p class="sub">Platform total beside the source total (HLD ANA-08)</p></div></div>
+    <table class="rank">
+      <thead><tr><th>Measure</th><th class="n">Platform</th><th class="n">Source (GA4 daily)</th><th class="n">Variance</th></tr></thead>
+      <tbody><tr><td>Enquiry forms submitted</td><td class="n">{{ recon.platform|metric }}</td><td class="n">{{ recon.source|metric }}</td>
+        <td class="n">{% if recon.variance is not none %}<span class="{{ 'up' if recon.variance|abs <= 0.05 else 'down' }}">{{ '%+.1f'|format(100 * recon.variance) }}%</span>{% else %}—{% endif %}</td></tr>
+      <tr><td>Leads recorded by the platform</td><td class="n">—</td><td class="n">—</td><td class="n"><span class="muted">Wave 5</span></td></tr></tbody>
+    </table>
+    <p class="foot">Within ±5% counts as reconciled. Page-level and daily GA4 reports can differ slightly (thresholds, late hits).</p>
+    <div class="minihead">Key events in GA4</div>
+    <p class="small">{{ key_events|join(', ') if key_events else 'None' }}{% if not key_events or 'form_submit' not in key_events %} · <span class="down">form_submit is not a key event yet: the client's GA4 administrator marks it.</span>{% endif %}</p>
+  </section>
+</div>
+<section class="card">
+  <div class="chead"><div><h2>By course family</h2><p class="sub">Landing sessions and form events on the family's pages</p></div></div>
+  <div class="tablewrap"><table class="rank sortable">
+    <thead><tr><th>Family</th><th class="n">Landing sessions</th><th class="n">From Google/Bing</th><th class="n">Forms opened</th><th class="n">Forms sent</th><th class="n">Sent per opened</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td>{{ r.name }}</td><td class="n">{{ r.sessions|metric }}</td><td class="n">{{ r.organic|metric }}</td><td class="n">{{ r.form_start|metric }}</td><td class="n">{{ r.form_submit|metric }}</td>
+      <td class="n">{{ ('%.0f'|format(100 * r.form_submit / r.form_start) ~ '%') if r.form_start >= 5 else '—' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% if gap.state == 'live' %}
+<section class="card">
+  <div class="chead"><div><h2>Tracking plan</h2><p class="sub">The six agreed events, last 90 days</p></div></div>
+  <ul class="checks">{% for e in gap.events %}
+    <li class="{{ 'ok' if e.status == 'receiving' else 'bad' }}"><span class="sym" aria-hidden="true">{{ '✓' if e.status == 'receiving' else '!' }}</span>
+      <span><code>{{ e.event }}</code> <span class="muted">{{ e.meaning }}</span></span>
+      <span class="n">{% if e.status == 'receiving' %}{{ e.received_90d|metric }}{% else %}<span class="tag bad">Missing</span>{% endif %}</span></li>{% endfor %}</ul>
+  <p class="foot">course_view, intent_click and blog_read are sent by the tracking snippet (built and tested locally; goes live with the website deploy).</p>
+</section>
+{% endif %}
+<p class="source">Source: GA4 property 535352480. Updated {{ snap.captured_at|ist }}. Bot traffic is not yet filtered from form events.</p>
+{% endif %}
+{% endblock %}

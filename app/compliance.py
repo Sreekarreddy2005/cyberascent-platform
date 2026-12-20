@@ -222,8 +222,13 @@ def run_checks(db: Session, title: str, body: str, meta: dict | None = None) -> 
                 continue  # a passing technical mention
             named.append(f"“{name}” ({what}{', promoted' if 'generic_name' in (flags or []) else ''})")
             break
+    # An SEO ticket names the pages it changes (meta "targets"); naming a page to fix it is not promoting it.
+    exempt = {(_slug("https://www.cyberascent.com" + t) or "").lower() for t in (meta.get("targets") or [])
+              if isinstance(t, str) and t.startswith("/")} if meta.get("type") == "seo_ticket" else set()
     for m in _COURSE_LINK_RE.finditer(text):
         sl = m.group(1).lower().rstrip(".")
+        if sl in exempt:
+            continue
         status = slugs.get(sl)
         if status != "REVIEW":
             what = {"HOLD": "on hold", "INACTIVE": "inactive"}.get(status, "not in the catalogue")

@@ -1,5 +1,6 @@
 """CyberAscent portal (FastAPI + Jinja). Run: uvicorn app.web.main:app"""
 import json
+import logging
 import secrets
 from datetime import datetime
 from decimal import Decimal
@@ -14,7 +15,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app import analytics, approvals, audit, gateway
-from app.config import get_settings
+from app.config import get_settings, secure_cookies
 from app.jobs import queue
 from app.knowledge.loader import BRAND_COLUMNS, CLAIM_COLUMNS, COURSE_COLUMNS, LOADERS, LoadError
 from app.models import (
@@ -33,6 +34,7 @@ from app.models import (
     User,
 )
 from app.permissions import can
+from app.redact import install_log_redaction, redact
 from app.security import (
     authenticate,
     create_session,
@@ -63,16 +65,25 @@ from app.web.auth import (
 
 HERE = Path(__file__).parent
 app = FastAPI(title="CyberAscent Portal", docs_url=None, redoc_url=None, openapi_url=None)
+# Uvicorn configures its loggers before importing the app, so their handlers exist here.
+for _name in ("", "uvicorn", "uvicorn.error", "uvicorn.access"):
+    install_log_redaction(logging.getLogger(_name))
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 
 ROLE_LABELS = {"admin": "Admin", "marketing_owner": "Marketing owner", "sales": "Sales",
                "executive": "Executive", "delivery_support": "Delivery support"}
 CHANNEL_LABELS = {"linkedin": "LinkedIn", "instagram": "Instagram", "facebook": "Facebook", "reddit": "Reddit",
-                  "blog": "Company blog", "whatsapp": "WhatsApp", "email": "Email"}
+                  "blog": "Company blog", "whatsapp": "WhatsApp", "email": "Email", "seo": "SEO ticket"}
 NAV = [
-    ("overview", "Overview", "dashboard.view"),
-    ("search", "Search visibility", "search.view"),
+    ("overview", "Executive summary", "dashboard.view"),
+    ("growth", "Growth agent", "seo.view"),
+    ("health", "Site health", "seo.view"),
+    ("visibility", "Search & AI visibility", "search.view"),
+    ("demand", "Course demand", "search.view"),
+    ("funnel", "Leads & funnel", "dashboard.view"),
+    ("content", "Content performance", "search.view"),
+    ("nurture", "Webinar & follow-up", "dashboard.view"),
     ("calendar", "Editorial calendar", "approvals.view"),
     ("learning", "Weekly review", "approvals.view"),
     ("topics", "Topics (Gate 1)", "approvals.view"),
@@ -153,7 +164,15 @@ def render(ctx: Ctx | None, request: Request, name: str, active: str = "", http_
             if ctx.can("approvals.view") else 0
         lessons = ctx.db.scalar(select(func.count(Lesson.id)).where(Lesson.status == "proposed")) \
             if ctx.can("approvals.view") else 0
-        kw.setdefault("badges", {"approvals": pending, "usage": alerts, "learning": lessons})
+        urgent = 0
+        if ctx.can("seo.view"):
+            from app.models import SeoFinding
+            urgent = ctx.db.scalar(select(func.count(SeoFinding.id)).where(
+                SeoFinding.status == "open", SeoFinding.severity.in_(("critical", "high")))) or 0
+        kw.setdefault("badges", {"approvals": pending, "usage": alerts, "learning": lessons, "health": urgent})
+        if ctx.can("jobs.view") or ctx.can("approvals.view"):
+            from app import ops
+            kw.setdefault("worker_state", ops.worker_health(ctx.db))
     return templates.TemplateResponse(request, name, {
         "user": ctx.user if ctx else None, "csrf": ctx.sess.csrf_token if ctx else None, "nav": nav,
         "active": active, "can": (lambda p: ctx.can(p)) if ctx else (lambda p: False), "env": get_settings().env,
@@ -191,6 +210,8 @@ async def security_headers(request: Request, call_next):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "same-origin"
     resp.headers["X-Frame-Options"] = "DENY"
+    if get_settings().env == "production":
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     if not request.url.path.startswith("/static"):
         resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -211,7 +232,7 @@ async def _forbidden(request: Request, exc: Forbidden):
 
 def _set_cookie(resp, token):
     s = get_settings()
-    resp.set_cookie(COOKIE, token, httponly=True, secure=s.cookie_secure, samesite="lax",
+    resp.set_cookie(COOKIE, token, httponly=True, secure=secure_cookies(), samesite="lax",
                     max_age=s.session_hours * 3600)
 
 
@@ -220,8 +241,9 @@ def _back(request: Request, fallback: str, msg: str | None = None, kind: str = "
     if not url.startswith(str(request.base_url)):
         url = fallback
     resp = RedirectResponse(url, status_code=303)
-    if msg:
-        resp.set_cookie("ca_flash", json.dumps({"m": msg, "k": kind}), max_age=30, httponly=True, samesite="lax")
+    if msg:  # error text can come from an exception: never show a credential on the dashboard
+        resp.set_cookie("ca_flash", json.dumps({"m": redact(msg), "k": kind}), max_age=30, httponly=True, samesite="lax",
+                        secure=secure_cookies())
     return resp
 
 
@@ -253,7 +275,7 @@ def login_page(request: Request, error: str | None = None):
     resp = templates.TemplateResponse(request, "login.html", {"pre_csrf": token, "error": error, "user": None,
                                                               "nav": []})
     resp.set_cookie(PRE_CSRF, token, httponly=True, samesite="strict", max_age=900,
-                    secure=get_settings().cookie_secure)
+                    secure=secure_cookies())
     return resp
 
 
@@ -396,7 +418,7 @@ def overview_data(range: str = "90", ctx: Ctx = Depends(require("dashboard.view"
 @app.get("/search", response_class=HTMLResponse)
 def search(request: Request, range: str = "90", ctx: Ctx = Depends(require("search.view"))):
     r = _range(range)
-    return render(ctx, request, "search.html", "search", ranges=analytics.RANGES, range=r,
+    return render(ctx, request, "search.html", "visibility", ranges=analytics.RANGES, range=r,
                   data=analytics.search_overview(ctx.db, int(r)))
 
 
@@ -480,6 +502,8 @@ def edit(item_id: int, request: Request, title: str = Form(...), body: str = For
     item = ctx.db.get(ContentItem, item_id)
     if item is None:
         return _back(request, "/approvals", "Item not found", "error")
+    if item.module == "seo":  # the exact change lives in the ticket's fields; edit it on the ticket page
+        return _back(request, f"/growth/ticket/{item_id}", "Edit SEO tickets on the ticket page.", "error")
     v = item.current_version
     meta = dict(v.meta) if v else {}
     if meta.get("type") == "blog_package":  # the published HTML always comes from the approved text
@@ -949,7 +973,8 @@ async def knowledge_upload(kind: str, request: Request, file: UploadFile = File(
 
 @app.get("/jobs", response_class=HTMLResponse)
 def jobs(request: Request, ctx: Ctx = Depends(require("jobs.view"))):
-    return render(ctx, request, "jobs.html", "jobs", stats=queue.stats(ctx.db),
+    from app import ops
+    return render(ctx, request, "jobs.html", "jobs", stats=queue.stats(ctx.db), disk=ops.disk(),
                   dead=ctx.db.scalars(select(Job).where(Job.status == "dead").order_by(Job.id.desc())).all(),
                   recent=ctx.db.scalars(select(Job).order_by(Job.id.desc()).limit(40)).all())
 
@@ -1104,3 +1129,10 @@ def _fmt_et_pt(when):
 
 templates.env.globals["fmt_et_pt"] = _fmt_et_pt
 _ = ContentVersion  # imported for templates' attribute access via relationships
+
+
+# Wave 3 pages (growth agent, site health, reporting views) live in their own module; registered last because
+# they use the helpers above.
+from app.web import growth as _growth
+
+app.include_router(_growth.router)

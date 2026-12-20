@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}SEO ticket #{{ item.id }}{% endblock %}
+{% block heading %}Ticket #{{ item.id }}: {{ v.title[5:] }}{% endblock %}
+{% block question %}Version {{ v.version_no }} · <span class="tag {{ stage[1] }}">{{ stage[0] }}</span>{% if when_et and item.status in ('pending', 'approved') %} · applies {{ when_et.strftime('%a %d %b, %H:%M') }} ET{% endif %}{% if data.rollback_of %} · rolls back <a href="/growth/ticket/{{ data.rollback_of }}">#{{ data.rollback_of }}</a>{% endif %}{% endblock %}
+{% block headside %}
+<a class="btn" href="/growth/ticket/{{ item.id }}/export.md">Developer export (.md)</a>
+<a class="btn" href="/growth/ticket/{{ item.id }}/export.json">JSON</a>
+{% endblock %}
+{% block content %}
+{% set failed = v.checks|selectattr('ok', 'false')|list %}
+{% if rollback %}<div class="note">A rollback exists: <a href="/growth/ticket/{{ rollback.id }}">ticket #{{ rollback.id }}</a> ({{ rollback.status }}).</div>{% endif %}
+
+<section class="card">
+  <div class="chead"><div><h2>Changes</h2><p class="sub">Approval covers exactly this version (content hash <code>{{ v.content_hash[:12] }}</code>). Editing creates a new version that needs approval again.
+  {% if auto %}{{ auto }} of {{ data.changes|length }} change{{ 's' if data.changes|length != 1 }} will be applied automatically to {{ target }}, checked on the page and undone if the check fails; nothing is written if the page has changed since approval.{% else %}Nothing here can be applied automatically; the developer applies it.{% endif %}</p></div></div>
+  <form method="post" action="/growth/ticket/{{ item.id }}/edit" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="tablewrap"><table class="rank">
+    <thead><tr><th>Page</th><th>Field</th><th>Before (on the site now)</th><th>After</th><th>How</th><th>Status</th></tr></thead>
+    <tbody>{% for c in data.changes %}<tr>
+      <td class="path">{{ (c.url or 'Site-wide')|replace('https://www.cyberascent.com', '') or '/' }}</td>
+      <td>{{ labels.get(c.field, c.field) }}</td>
+      <td class="old small">{% if c.field in ('faq_block', 'hub_page') %}<span class="muted">(new)</span>{% else %}{{ c.before or '—' }}{% endif %}</td>
+      <td class="small">{% if c.field in editable and item.status == 'pending' and can('content.edit') and not data.rollback_of %}
+          <textarea name="after_{{ loop.index0 }}" rows="2" maxlength="{{ editable[c.field] }}">{{ c.after }}</textarea>
+        {% elif c.field in ('faq_block', 'hub_page') %}{{ c.after|striptags|truncate(300) }}{% else %}{{ c.after }}{% endif %}</td>
+      <td class="small">{% if c.exec %}Automatic{% if c.exec.same_as %} <span class="muted">(with the change above)</span>{% endif %}{% else %}Developer{% if c.manual %}<br><span class="muted">{{ c.manual }}</span>{% endif %}{% endif %}</td>
+      <td class="small">{% if c.state %}<span class="tag {{ STATE_TONE.get(c.state, '') }}">{{ STATE_LABELS.get(c.state, c.state) }}</span>
+          {% if c.verified_at %}<br><span class="muted">checked {{ c.verified_at[:16]|replace('T', ' ') }} UTC</span>{% endif %}
+          {% if c.error %}<br><span class="muted">{{ c.error }}</span>{% endif %}
+          {% if c.state == 'conflict' and c.live_value %}<br><span class="muted">Now on the page: {{ c.live_value|string|truncate(120) }}</span>{% endif %}
+          {% if c.outcome %}<br><span class="muted">Measured {{ c.outcome.measured_at[:10] }}: clicks {{ '%+d'|format(c.outcome.delta_clicks or 0) }}, impressions {{ '%+d'|format(c.outcome.delta_impressions or 0) }} (US, vs. before)</span>{% elif c.baseline and c.state == 'verified' %}<br><span class="muted">Measuring: baseline {{ c.baseline.clicks|default(0) }} clicks, position {{ c.baseline.position|default('—') }}</span>{% endif %}
+        {% else %}<span class="muted">{{ 'Waiting for approval' if item.status == 'pending' else 'Not applied yet' }}</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% if item.status == 'pending' and can('content.edit') and rec and not data.rollback_of %}<div class="row"><button class="btn">Save edits as a new version</button></div>{% endif %}
+  </form>
+</section>
+
+<div class="grid2">
+<section class="card">
+  <div class="chead"><div><h2>Checks</h2></div></div>
+  <ul class="checks small">{% for c in v.checks %}
+    <li class="{{ 'ok' if c.ok else 'bad' }}"><span class="sym" aria-hidden="true">{{ '✓' if c.ok else '!' }}</span><span>{{ c.rule }}<br><span class="muted">{{ c.note }}</span></span></li>
+  {% endfor %}</ul>
+  {% if can('approvals.decide') and item.status == 'pending' and auto %}
+  <form method="post" action="/growth/ticket/{{ item.id }}/schedule" class="row small"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Apply on (US Eastern) <input type="date" name="date_et" required value="{{ when_et.strftime('%Y-%m-%d') if when_et }}"></label>
+    <label>at <input type="time" name="time_et" required value="{{ when_et.strftime('%H:%M') if when_et }}"></label>
+    <button class="btn">Set time</button>
+    <span class="muted">{{ 'Set before approving: the approval covers the time.' if not when_et else '' }}{% if not when_et %} Without a time it is applied right after approval.{% endif %}</span>
+  </form>
+  {% endif %}
+  {% if item.status == 'approved' and job %}<p class="small">Execution job #{{ job.id }}: {{ job.status }}{% if job.run_after %}, runs {{ job.run_after|ist }}{% endif %}{% if job.errors %} · <span class="muted">{{ job.errors[-1].error|default(job.errors[-1])|string|truncate(160) }}</span>{% endif %}</p>{% endif %}
+  {% if can('approvals.decide') %}
+  <footer class="actions">
+  {% if item.status == 'pending' %}
+    <form method="post" action="/approvals/{{ item.id }}/approve"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
+      <button class="btn primary" {{ 'disabled title="Fix the failed rule first"'|safe if failed }}>Approve this version</button></form>
+    <details class="pop"><summary class="btn">Reject</summary>
+      <form method="post" action="/approvals/{{ item.id }}/reject" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version_id" value="{{ v.id }}">
+        <fieldset><legend>Why reject?</legend>{% for code, label in reasons.items() %}<label class="radio"><input type="radio" name="reason" value="{{ code }}" required> {{ label }}</label>{% endfor %}</fieldset>
+        <label>Note <span class="muted">(optional)</span><textarea name="note" rows="2"></textarea></label>
+        <button class="btn danger">Reject</button></form></details>
+  {% elif item.status in ('approved', 'rejected') %}
+    <form method="post" action="/approvals/{{ item.id }}/reopen"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Reopen</button></form>
+  {% endif %}
+  </footer>
+  {% else %}<p class="muted">Only the marketing owner approves tickets.</p>{% endif %}
+  {% if item.status in ('published', 'approved') and can('seo.manage') and not rollback and not data.rollback_of and (data.changes|selectattr('state', 'in', ['verified', 'applied', 'released'])|list) %}
+  <form method="post" action="/growth/ticket/{{ item.id }}/rollback"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn" data-confirm="Create a rollback ticket that restores the previous values? It needs approval like any ticket.">Create rollback ticket</button></form>
+  {% endif %}
+</section>
+<section class="card">
+  <div class="chead"><div><h2>History</h2></div></div>
+  <ul class="hist">{% for at, who, action, detail in history %}<li><span class="muted">{{ at|ist }}</span> {{ action|replace('_',' ')|replace('.',': ') }} <span class="muted">· {{ who.split(' <')[0] }}</span></li>{% endfor %}</ul>
+  {% if rec %}<p><a href="/growth/rec/{{ rec.id }}">The recommendation and its evidence →</a></p>{% endif %}
+</section>
+</div>
+<section class="card">
+  <div class="chead"><div><h2>What the approver reads</h2></div></div>
+  <div class="body prewrap">{{ v.body }}</div>
+</section>
+{% endblock %}
