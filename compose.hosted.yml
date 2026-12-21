@@ -1,0 +1,67 @@
+# Hosted preview on one cloud server (Oracle Cloud Always Free). PREPARED; see docs/hosting-oracle-cloud.md.
+#
+# The client team signs in from anywhere over HTTPS. Nothing can write to cyberascent.com from here:
+# CA_ENV=staging, and the website connector refuses the live site outside production whatever the other flags say.
+#
+# On the server .env sets COMPOSE_FILE=compose.yml:compose.hosted.yml and COMPOSE_PROFILES=models, so plain
+# `docker compose up -d --build` uses this file and starts the model server too.
+#
+# Differences from compose.yml:
+# - caddy: the only service with public ports (80, 443); automatic HTTPS certificate for CA_PORTAL_DOMAIN.
+# - ollama: the models run in a container on the same server (profile "models"; CPU only, slower than the laptop).
+# - db: no published port at all; UTC.
+# - web: trusts forwarded headers (only caddy and the host itself can reach port 8000), so the real visitor address
+#   reaches the login rate limit and the audit log.
+
+x-hosted-env: &hosted-env
+  CA_ENV: staging                        # secure cookies; live website writes impossible (connectors/website.py)
+  CA_WEBSITE_API_URL: https://www.cyberascent.com   # refused outside production: approvals are recorded, not applied
+  CA_WEBSITE_PREVIEW_BASE: https://www.cyberascent.com
+  CA_OLLAMA_URL: http://ollama:11434
+
+services:
+  db:
+    environment:
+      TZ: UTC
+    ports: !reset []
+
+  migrate:
+    environment: *hosted-env
+
+  web:
+    environment: *hosted-env
+    command: ["uvicorn", "app.web.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+
+  worker:
+    environment: *hosted-env
+
+  caddy:
+    image: caddy:2.10
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      CA_PORTAL_DOMAIN: ${CA_PORTAL_DOMAIN:?set CA_PORTAL_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # certificates; kept across restarts so Let's Encrypt is not asked again
+      - caddy_config:/config
+    depends_on: [web]
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+  ollama:
+    image: ollama/ollama:0.32.1
+    profiles: ["models"]
+    environment:
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: q8_0
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_KEEP_ALIVE: 5m
+    volumes: [ollama_models:/root/.ollama]   # no published port: only the platform containers reach it
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+volumes:
+  caddy_data:
+  caddy_config:
+  ollama_models:

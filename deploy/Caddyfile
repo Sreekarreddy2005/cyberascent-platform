@@ -1,0 +1,13 @@
+# TLS reverse proxy for the hosted portal (compose.hosted.yml). Caddy obtains and renews the certificate itself.
+# CA_PORTAL_DOMAIN: e.g. 129-154-10-20.sslip.io (free, works at once) or portal.cyberascent.com (needs a DNS record).
+{$CA_PORTAL_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+	reverse_proxy web:8000
+}

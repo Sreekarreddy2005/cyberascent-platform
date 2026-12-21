@@ -153,6 +153,24 @@ Local development without containers for web/worker: `uv sync`, `docker compose 
 
 ## Work log
 
+**21 Dec 2026 — hosted preview on Oracle Cloud prepared (not started)** (user request: the client team, including
+Nikitha, signs in from anywhere, the laptop may be off, free)
+- `docs/hosting-oracle-cloud.md` (new): step-by-step guide, from the Oracle Always Free account (Ampere A1, 4 OCPU /
+  24 GB, Ubuntu 24.04) to client logins, backups, uptime monitor and updates.
+- `compose.hosted.yml` (new): `CA_ENV=staging` (secure cookies; the website connector refuses cyberascent.com outside
+  production, so **no live write is possible from this server**), Caddy (`caddy:2.10`, automatic HTTPS, the only
+  public ports), Ollama in a container (`ollama/ollama:0.32.1`, profile `models`, no published port), database without
+  a published port. `deploy/Caddyfile`, `deploy/hosted.env.example` (new).
+- `scripts/hosted/`: `send_to_server.sh` (code without ignored files, secrets owned by uid 1001 since the containers
+  run as `app`, a fresh dump), `server_setup.sh` (firewall 80/443, Docker from its apt repository, `.env` with new
+  database passwords, nightly backup cron), `restore_on_server.sh` (creates `ca_app` with the new password via stdin,
+  `pg_restore`; refuses a non-empty database).
+- Rehearsed on the Mac in a throwaway project: restore (32 tables, migration 0006, 4 users), refusal on a second run,
+  migrate no-op, `ca_app` login with a password containing quotes, append-only audit kept, `/healthz` and `/login` 200,
+  secure cookies on, live publish and SEO refused. Throwaway removed; the local stack untouched.
+- Needs before it starts: the client's written OK to host on Oracle Cloud (new infrastructure, holds their data and
+  Google access), and the user's own Oracle account. Not committed.
+
 **20 Dec 2026 — Wave 3 accepted; scope alignment; committed** (user directive "Final Acceptance and Scope Alignment")
 - Scope: the marketing platform and its SEO/AEO/GEO, analytics and integration security only. Legacy website security
   findings are not our project: confidential note for the client and maintainer (website repo `confidential/`,
